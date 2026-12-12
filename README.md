@@ -22,12 +22,12 @@ Frontend ကို `http://localhost:8080` မှာ ကြည့်နိုင
 | Folder | တာဝန် |
 | --- | --- |
 | `webapp` | Next.js frontend |
-| `services/auth` | Email signup/signin အတွက် နေရာ |
-| `services/credits` | Wallet နဲ့ point ledger အတွက် နေရာ |
-| `services/lms` | Course၊ enrollment နဲ့ access အတွက် နေရာ |
-| `services/payments` | MMQR request နဲ့ manual approval အတွက် နေရာ |
-| `services/telegram-bot` | Telegram notification နဲ့ admin command အတွက် နေရာ |
-| `services/pricing` | Point rate နဲ့ premium credit setting အတွက် နေရာ |
+| [services/auth](services/auth/README.md) | Email signup/signin အတွက် နေရာ |
+| [services/credits](services/credits/README.md) | Wallet နဲ့ point ledger အတွက် နေရာ |
+| [services/lms](services/lms/README.md) | Course၊ enrollment နဲ့ access အတွက် နေရာ |
+| [services/payments](services/payments/README.md) | MMQR request နဲ့ manual approval အတွက် နေရာ |
+| [services/telegram-bot](services/telegram-bot/README.md) | Telegram notification နဲ့ admin command အတွက် နေရာ |
+| [services/pricing](services/pricing/README.md) | Point rate နဲ့ premium credit setting အတွက် နေရာ |
 | `infra/nginx` | Reverse proxy |
 | `infra/backup` | PostgreSQL backup/restore |
 | `rom_dynamics_rules` | Git submodule အဖြစ် documentation rules |
