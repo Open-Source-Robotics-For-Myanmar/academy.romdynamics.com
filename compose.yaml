@@ -1,0 +1,86 @@
+name: rom-academy
+services:
+  nginx:
+    image: nginx:1.28-alpine
+    ports:
+      - "127.0.0.1:${HTTP_PORT:-8080}:80"
+    volumes:
+      - ./infra/nginx/default.conf:/etc/nginx/conf.d/default.conf:ro
+    depends_on:
+      webapp:
+        condition: service_healthy
+      auth:
+        condition: service_healthy
+      credits:
+        condition: service_healthy
+      lms:
+        condition: service_healthy
+      payments:
+        condition: service_healthy
+      telegram-bot:
+        condition: service_healthy
+      pricing:
+        condition: service_healthy
+    restart: unless-stopped
+  webapp:
+    build: ./webapp
+    restart: unless-stopped
+  auth:
+    build: ./services/auth
+    restart: unless-stopped
+  credits:
+    build: ./services/credits
+    restart: unless-stopped
+  lms:
+    build: ./services/lms
+    restart: unless-stopped
+  payments:
+    build: ./services/payments
+    restart: unless-stopped
+  telegram-bot:
+    build: ./services/telegram-bot
+    restart: unless-stopped
+  pricing:
+    build: ./services/pricing
+    restart: unless-stopped
+  postgres:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-academy}
+      POSTGRES_USER: ${POSTGRES_USER:-academy}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $$POSTGRES_USER -d $$POSTGRES_DB"]
+      interval: 10s
+      timeout: 3s
+      retries: 5
+    restart: unless-stopped
+  redis:
+    image: redis:7.4-alpine
+    command: ["redis-server", "--appendonly", "yes"]
+    volumes:
+      - redis-data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 3s
+      retries: 5
+    restart: unless-stopped
+  backup:
+    build: ./infra/backup
+    profiles: ["maintenance"]
+    environment:
+      PGHOST: postgres
+      PGDATABASE: ${POSTGRES_DB:-academy}
+      PGUSER: ${POSTGRES_USER:-academy}
+      PGPASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}
+    volumes:
+      - ./backups:/backups
+    depends_on:
+      postgres:
+        condition: service_healthy
+volumes:
+  postgres-data:
+  redis-data:
