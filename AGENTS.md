@@ -1,14 +1,10 @@
 
 
+# $\color{#00c853}{\text{ROM Dynamics Academy အစီအစဉ်}}$
 
+## $\color{red}{\text{Web App}}$
 
-Online - WebApp
-
-
-
-learning.romdynamics.com ( sub domain name ပြန်စဥ်းစားရန် )
-
-Web App
+`learning.romdynamics.com` ကို စဉ်းစားထားသော subdomain ဖြစ်သည်။
 
 SignUp - Email - > Sign in  ----- >> Database record
 Course ကိုဝယ်မယ်။ မဝယ်ခင် point အရင်ဝယ်ရမယ်။ ဝယ်ပြီဆိုရင် student member Database ထဲကို join မယ်။
@@ -32,17 +28,15 @@ Telegram Bot - > Current Users List ပြနိုင်
 
 
 
-Payment မရောက်ဘူး ဂျင်းလာထည့်တာဆိုရင် - student member locked ကျနေမှာ
+Payment မရောက်ဘူး ဂျင်းလာထည့်တာဆိုရင် student member locked ကျနေမည်။
 
 
 
 
 
-Premium Credit Dingar ( 5 % Credit ပြန်ရမယ်။ )  Premium Credit Digner Tuning လုပ်တဲ့ခလုပ်ကို admin panel ကနေ API Server ကိုလှမ်းပို့မယ့် ဟာ ထည့်ရမယ်။
+Premium Credit Dingar ( 5% Credit ပြန်ရမယ်။ ) Premium Credit Dingar tuning ကို admin panel မှ API server သို့ ပို့နိုင်ရမယ်။
 
 100,000 ဆိုရင် 1 Point - 5000 ရမယ်။
-
-Mining Games နှင့်တွဲရန် ။  new year ညမှာ mining လုပ်ပြီး point တွေကိုစုလို့ရမယ်။
 
 10 ကြိမ်ဆွဲရင် 1 point သို့မဟုတ် 2 point ရနိုင်တယ်။
 
@@ -56,11 +50,11 @@ Point သီးသန့်ဝယ်မယ်ဆိုရင် 5000 ဖို�
 
 
 
------------------------------------------------------------------------------------
+## $\color{red}{\text{Application Pipeline}}$
 
-app development pipline မှာ modular ဖြစ်အောင်  container များစွာသုံးမယ်။
+App development pipeline တွင် modular ဖြစ်စေရန် container များစွာကို သုံးမည်။
 
-Application Contaienrs
+### $\color{cyan}{\text{Application Containers}}$
 
 01 webapp container
 02 sigin, signup api container
@@ -69,10 +63,9 @@ Application Contaienrs
 05 payment container တစ်လုံး
 06 telegram bot သီးသန့် run တဲ့ container တစ်လုံး
 07 credit point တွေရဲ့ ပေါက်စျေးကို ပြပေးတဲ့ container ( Premium Credit Digner Tuning လုပ်တဲ့ခလုပ်ကို admin panel ကနေ API Server ကိုလှမ်းပို့မယ့် ဟာ ထည့်ရမယ်။)
+08 mining game container တစ်လုံး
 
-
-
-managment containers
+### $\color{cyan}{\text{Management Containers}}$
 
 01. nginx proxy container
 
@@ -97,14 +90,13 @@ AGENTS.md ကိုဖတ်ပါ။ rom_dynamics_rules ကိုလည်း�
 api ကို python နဲ့
 
 
-virtual env ကို container -> project folder တိုင်းမှာ တည်ဆောက်ပါ။ .gitkeep ထည့်ပြီး requirements.txt နဲ့ တည်ဆောက်ထားပါ။
+Virtual environment ကို container နှင့် project folder တိုင်းမှာ တည်ဆောက်ပါ။ `.gitkeep` ထည့်ပြီး `requirements.txt` နဲ့ တည်ဆောက်ထားပါ။
 
 
 
----------------
+## $\color{red}{\text{Version 1 - Initial Deployment}}$
 
-Version 1 — Initial Deployment
-Docker Compose
+Docker Compose ကို အသုံးပြုမည်။
 
 Docker + FastAPI
 - Modular Backend Services
@@ -117,8 +109,9 @@ Docker + FastAPI
   ရိုးရှင်းစွာ Deploy လုပ်ပြီး စမ်းသပ်နိုင်မယ်။
 
 
-Version 2 — Scaling
-Kubernetes
+## $\color{red}{\text{Version 2 - Scaling}}$
+
+Kubernetes ကို အသုံးပြုမည်။
 
 Kubernetes + Helm
 - Independent Service Scaling
@@ -127,3 +120,13 @@ Kubernetes + Helm
 - Service Discovery
 - Ingress Controller
 - Centralized Monitoring
+
+
+
+## $\color{red}{\text{Mining Game}}$
+
+Mining Game ကို web app နှင့် ခွဲထားသော သီးသန့် container တစ်လုံးဖြစ်စေမည်။ Web app မှ game ထဲသို့ ဝင်ရောက်ပြီး၊ point စုဆောင်း၊ ထည့်သွင်း၊ ထုတ်ယူခြင်းများကို service container မှတဆင့် လုပ်ဆောင်ရမည်။
+
+New Year ညတွင် mining လုပ်ပြီး point များ စုဆောင်းနိုင်မည်။ မူလစည်းမျဉ်းအရ 10 ကြိမ်ဆွဲခြင်းအတွက် 1 point သို့မဟုတ် 2 point ရနိုင်သည်။
+
+Web UI မှာ academy အတွက် လိုက်ဖက်သော theme ကိုသုံးမည်။ Strong, engineering နှင့် scientific မျက်နှာပုံစံများကို ကိုယ်စားပြုရမည်။
