@@ -4,7 +4,7 @@ umask 077
 case "${1:-backup}" in
   backup)
     mkdir -p /backups
-    target="/backups/academy-$(date -u +%Y%m%dT%H%M%SZ)-$$.dump"
+    target="/backups/learn-$(date -u +%Y%m%dT%H%M%SZ)-$$.dump"
     trap 'rm -f "$target.partial"' EXIT
     pg_dump --format=custom --file="$target.partial"
     mv "$target.partial" "$target"
@@ -15,5 +15,5 @@ case "${1:-backup}" in
     [ -n "${2:-}" ] && [ -f "$2" ] || { echo 'Supply an existing dump path.' >&2; exit 1; }
     pg_restore --clean --if-exists --no-owner --exit-on-error --single-transaction --dbname="$PGDATABASE" "$2"
     ;;
-  *) echo 'Usage: academy-backup backup | restore /backups/file.dump' >&2; exit 1 ;;
+  *) echo 'Usage: learn-backup backup | restore /backups/file.dump' >&2; exit 1 ;;
 esac

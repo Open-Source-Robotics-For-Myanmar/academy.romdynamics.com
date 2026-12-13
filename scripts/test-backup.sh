@@ -21,13 +21,13 @@ SQL
 docker compose --profile maintenance run --rm -v /backups \
   -e SOURCE_DB="$source_db" -e TARGET_DB="$target_db" \
   --entrypoint sh backup -eu -c '
-    PGDATABASE="$SOURCE_DB" academy-backup backup
+    PGDATABASE="$SOURCE_DB" learn-backup backup
     set -- /backups/*.dump
-    if PGDATABASE="$TARGET_DB" academy-backup restore "$1"; then
+    if PGDATABASE="$TARGET_DB" learn-backup restore "$1"; then
       echo "Restore unexpectedly allowed without confirmation" >&2
       exit 1
     fi
-    PGDATABASE="$TARGET_DB" CONFIRM_RESTORE=yes academy-backup restore "$1"
+    PGDATABASE="$TARGET_DB" CONFIRM_RESTORE=yes learn-backup restore "$1"
     result=$(PGDATABASE="$TARGET_DB" psql -Atc "SELECT value FROM probe")
     [ "$result" = backup-roundtrip-ok ]
     echo "Backup roundtrip and restore confirmation checks passed"

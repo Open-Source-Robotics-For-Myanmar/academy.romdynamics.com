@@ -1,7 +1,7 @@
 """auth service foundation; business endpoints are not implemented yet."""
 from fastapi import FastAPI
 
-app = FastAPI(title="ROM Academy — auth", root_path="/api/auth")
+app = FastAPI(title="ROM Dynamics Learn — auth", root_path="/api/auth")
 
 @app.get("/health", tags=["operations"])
 def health():

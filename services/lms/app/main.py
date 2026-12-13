@@ -1,7 +1,7 @@
 """lms service foundation; business endpoints are not implemented yet."""
 from fastapi import FastAPI
 
-app = FastAPI(title="ROM Academy — lms", root_path="/api/lms")
+app = FastAPI(title="ROM Dynamics Learn — lms", root_path="/api/lms")
 
 @app.get("/health", tags=["operations"])
 def health():

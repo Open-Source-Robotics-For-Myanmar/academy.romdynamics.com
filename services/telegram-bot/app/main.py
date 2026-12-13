@@ -1,7 +1,7 @@
 """telegram-bot service foundation; business endpoints are not implemented yet."""
 from fastapi import FastAPI
 
-app = FastAPI(title="ROM Academy — telegram-bot", root_path="/api/telegram-bot")
+app = FastAPI(title="ROM Dynamics Learn — telegram-bot", root_path="/api/telegram-bot")
 
 @app.get("/health", tags=["operations"])
 def health():

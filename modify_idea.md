@@ -14,3 +14,7 @@
 - Payment approval ကို transaction နဲ့ idempotency key ဖြင့်လုပ်ပြီး တစ်ကြိမ်ထက်ပို credit မတက်အောင် ကာကွယ်ရန်လိုသည်။ Admin action audit log ထားရန် အကြံပြုသည်။
 - Telegram admin ကို server-side allowlist ဖြင့်စစ်ပြီး access အတွက် private channel invite ကို အချိန်ကန့်သတ်ထုတ်ပေးရန် အကြံပြုသည်။ Public permanent channel URL သည် lock/unlock ကို မကာကွယ်နိုင်ပါ။
 - Mining reward၊ premium tuning နဲ့ exchange group integration ကို အဓိက payment/enrollment flow ပြီးမှ ဆက်တည်ဆောက်ရန် အကြံပြုသည်။ Blockchain ကို မတည်ဆောက်ထားပါ။
+
+## $\color{red}{\text{Platform နာမည်}}$
+
+Platform ကို ROM Dynamics Learn၊ domain ကို `learn.romdynamics.com`၊ Compose project ကို `rom-learn` ဟု သတ်မှတ်သည်။ ရှိပြီးသား database/user နဲ့ volume များကို `.env` override ဖြင့် ဆက်သုံးပြီး data migration မလိုအောင် ထိန်းထားသည်။ Fresh installation များအတွက် `learn` database/user နဲ့ `rom-learn` volume အမည်များကို သုံးသည်။

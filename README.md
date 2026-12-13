@@ -1,4 +1,6 @@
-# $\color{#00c853}{\text{ROM Dynamics Academy}}$
+# $\color{#00c853}{\text{ROM Dynamics Learn}}$
+
+Platform နာမည်သည် **ROM Dynamics Learn** ဖြစ်ပြီး domain သည် `learn.romdynamics.com` ဖြစ်သည်။ စာတန်းမှာ *Learn. Build. Discover.* ဖြစ်သည်။ DNS/HTTPS configuration ကို deploy အဆင့်တွင် ချိတ်ဆက်ရန်လိုသည်။
 
 Version 1 အတွက် Docker Compose အခြေခံ project ဖြစ်သည်။ Next.js စာမျက်နှာ၊ FastAPI service ခြောက်ခု၏ liveness endpoint၊ PostgreSQL၊ Redis၊ Nginx နဲ့ backup/restore container ပါဝင်သည်။ Business workflow များ မရေးရသေးပါ။
 
@@ -59,3 +61,13 @@ docker compose --profile maintenance run --rm -e CONFIRM_RESTORE=yes backup rest
 ## $\color{red}{\text{ဆက်လက်တည်ဆောက်ရန်}}$
 
 Email authentication နဲ့ migrations → point ledger → manual payment approval → enrollment/access → Telegram admin integration အစဉ်လိုက် ဆက်တည်ဆောက်မည်။ Mining game၊ blockchain နဲ့ Kubernetes မပါသေးပါ။ ဆုံးဖြတ်ရန်လိုသည့် business rules ကို `modify_idea.md` တွင် ဖော်ပြထားသည်။
+
+## $\color{red}{\text{Learn နာမည်သို့ ပြောင်းခြင်း}}$
+
+Compose project name သည် `rom-learn` ဖြစ်သည်။ ရှိပြီးသား PostgreSQL database/user ကို နာမည်ပြောင်းရန် မလိုပါ။ လက်ရှိ `.env` မှ credential များကို ထိန်းထားပါ။ အဟောင်းမှပြောင်းရာတွင် `.env.example` ဖြင့် `.env` ကို အစားမထိုးပါနှင့်။
+
+ရှိပြီးသား installation အတွက် `.env` တွင် `POSTGRES_VOLUME_NAME=rom-academy_postgres-data`၊ `REDIS_VOLUME_NAME=rom-academy_redis-data` နဲ့ `DATA_VOLUMES_EXTERNAL=true` ထားပြီး volume အဟောင်းများကို ပြန်သုံးနိုင်သည်။ Fresh installation တွင် `.env.example` default များကို သုံးပါ။
+
+အဟောင်းကို backup ယူပြီး `docker compose -p rom-academy down` ဖြင့် ရပ်ကာ `docker compose up --build -d` ဖြင့် အသစ်ကိုစပါ။ `down -v` မသုံးပါနှင့်။ PostgreSQL volume တစ်ခုကို instance နှစ်ခု တစ်ပြိုင်နက် မချိတ်ပါနှင့်။
+
+ဤစာမျက်နှာရှိ `cd` command များသည် လက်ရှိ workspace folder အမည်ကို ရည်ညွှန်းသည်။ Local folder နဲ့ GitHub repository အမည်ကို မပြောင်းရသေးပါ။

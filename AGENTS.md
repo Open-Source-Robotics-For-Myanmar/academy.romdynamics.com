@@ -1,10 +1,10 @@
 
 
-# $\color{#00c853}{\text{ROM Dynamics Academy အစီအစဉ်}}$
+# $\color{#00c853}{\text{ROM Dynamics Learn အစီအစဉ်}}$
 
 ## $\color{red}{\text{Web App}}$
 
-`learning.romdynamics.com` ကို စဉ်းစားထားသော subdomain ဖြစ်သည်။
+`learn.romdynamics.com` ကို platform subdomain အဖြစ် သတ်မှတ်ထားသည်။
 
 SignUp - Email - > Sign in  ----- >> Database record
 Course ကိုဝယ်မယ်။ မဝယ်ခင် point အရင်ဝယ်ရမယ်။ ဝယ်ပြီဆိုရင် student member Database ထဲကို join မယ်။
@@ -129,4 +129,4 @@ Mining Game ကို web app နှင့် ခွဲထားသော သီ
 
 New Year ညတွင် mining လုပ်ပြီး point များ စုဆောင်းနိုင်မည်။ မူလစည်းမျဉ်းအရ 10 ကြိမ်ဆွဲခြင်းအတွက် 1 point သို့မဟုတ် 2 point ရနိုင်သည်။
 
-Web UI မှာ academy အတွက် လိုက်ဖက်သော theme ကိုသုံးမည်။ Strong, engineering နှင့် scientific မျက်နှာပုံစံများကို ကိုယ်စားပြုရမည်။
+Web UI မှာ ROM Dynamics Learn အတွက် လိုက်ဖက်သော theme ကိုသုံးမည်။ Strong, engineering နှင့် scientific မျက်နှာပုံစံများကို ကိုယ်စားပြုရမည်။

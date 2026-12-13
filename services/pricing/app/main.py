@@ -1,7 +1,7 @@
 """pricing service foundation; business endpoints are not implemented yet."""
 from fastapi import FastAPI
 
-app = FastAPI(title="ROM Academy — pricing", root_path="/api/pricing")
+app = FastAPI(title="ROM Dynamics Learn — pricing", root_path="/api/pricing")
 
 @app.get("/health", tags=["operations"])
 def health():

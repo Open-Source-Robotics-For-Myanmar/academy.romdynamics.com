@@ -7,7 +7,7 @@ Email signup/signin နဲ့ user identity ကို တာဝန်ယူရ�
 ဤ service တွင် `app.py` ဖိုင် မရှိပါ။ တကယ့် entrypoint သည် [app/main.py](app/main.py) ထဲက `app` object ဖြစ်သည်။ [Dockerfile](Dockerfile) သည် Python 3.12 နဲ့ `/app/.venv` ကို တည်ဆောက်ပြီး [requirements.txt](requirements.txt) မှ FastAPI နဲ့ Uvicorn ကို install လုပ်သည်။
 
 1. Container စတင်ချိန်တွင် `uvicorn app.main:app --host 0.0.0.0 --port 8000` ကို run သည်။
-2. Uvicorn က `app.main` ကို import လုပ်သဖြင့် `FastAPI(title="ROM Academy — auth", root_path="/api/auth")` object တည်ဆောက်သည်။
+2. Uvicorn က `app.main` ကို import လုပ်သဖြင့် `FastAPI(title="ROM Dynamics Learn — auth", root_path="/api/auth")` object တည်ဆောက်သည်။
 3. `@app.get("/health", tags=["operations"])` က `health()` function ကို GET route အဖြစ် register လုပ်သည်။
 4. Request ရောက်လျှင် `health()` က dictionary ပြန်ပေးပြီး FastAPI က JSON response အဖြစ်ပို့သည်။ Database query သို့မဟုတ် အခြား service သို့ API call မလုပ်ပါ။
 

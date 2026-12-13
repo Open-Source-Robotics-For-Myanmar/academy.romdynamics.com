@@ -1,4 +1,4 @@
-name: rom-academy
+name: rom-learn
 services:
   nginx:
     image: nginx:1.28-alpine
@@ -46,8 +46,8 @@ services:
   postgres:
     image: postgres:17-alpine
     environment:
-      POSTGRES_DB: ${POSTGRES_DB:-academy}
-      POSTGRES_USER: ${POSTGRES_USER:-academy}
+      POSTGRES_DB: ${POSTGRES_DB:-learn}
+      POSTGRES_USER: ${POSTGRES_USER:-learn}
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}
     volumes:
       - postgres-data:/var/lib/postgresql/data
@@ -73,8 +73,8 @@ services:
     profiles: ["maintenance"]
     environment:
       PGHOST: postgres
-      PGDATABASE: ${POSTGRES_DB:-academy}
-      PGUSER: ${POSTGRES_USER:-academy}
+      PGDATABASE: ${POSTGRES_DB:-learn}
+      PGUSER: ${POSTGRES_USER:-learn}
       PGPASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}
     volumes:
       - ./backups:/backups
@@ -83,4 +83,8 @@ services:
         condition: service_healthy
 volumes:
   postgres-data:
+    name: ${POSTGRES_VOLUME_NAME:-rom-learn_postgres-data}
+    external: ${DATA_VOLUMES_EXTERNAL:-false}
   redis-data:
+    name: ${REDIS_VOLUME_NAME:-rom-learn_redis-data}
+    external: ${DATA_VOLUMES_EXTERNAL:-false}
