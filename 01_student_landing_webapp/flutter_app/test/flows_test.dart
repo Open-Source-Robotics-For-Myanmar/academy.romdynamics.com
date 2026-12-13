@@ -5,7 +5,6 @@ import 'package:romdynamics_landing/api_service.dart';
 import 'package:romdynamics_landing/auth_controller.dart';
 import 'package:romdynamics_landing/course_detail_page.dart';
 import 'package:romdynamics_landing/models.dart';
-import 'package:romdynamics_landing/sign_up_page.dart';
 import 'package:romdynamics_landing/sign_in_page.dart';
 import 'package:romdynamics_landing/sign_up_page.dart';
 
