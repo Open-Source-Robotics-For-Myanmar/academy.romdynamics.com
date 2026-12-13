@@ -1,0 +1,80 @@
+name: romdynamics-phase1
+
+services:
+  00_nginx_proxy:
+    build: ./00_api_services_containers/00_nginx_proxy
+    container_name: 00_nginx_proxy
+    ports:
+      - "80:80"
+      - "18080:80"
+    depends_on:
+      01_student_landing_webapp:
+        condition: service_healthy
+      02_courses:
+        condition: service_healthy
+      03_user_authentication:
+        condition: service_healthy
+      08_telegram_bot_monitoring_api_logs:
+        condition: service_healthy
+    restart: unless-stopped
+
+  01_student_landing_webapp:
+    build: ./01_student_landing_webapp
+    container_name: 01_student_landing_webapp
+    restart: unless-stopped
+
+  01_postgres_sql_database:
+    build: ./00_api_services_containers/01_postgres_sql_database
+    container_name: 01_postgres_sql_database
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-romdynamics}
+      POSTGRES_USER: ${POSTGRES_USER:-romdynamics}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-dev-password-change-me}
+    volumes:
+      - phase1_postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $$POSTGRES_USER -d $$POSTGRES_DB"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+      start_period: 5s
+    restart: unless-stopped
+
+  02_courses:
+    build: ./00_api_services_containers/02_courses
+    container_name: 02_courses
+    environment:
+      DATABASE_URL: postgresql://${POSTGRES_USER:-romdynamics}:${POSTGRES_PASSWORD:-dev-password-change-me}@01_postgres_sql_database:5432/${POSTGRES_DB:-romdynamics}
+    depends_on:
+      01_postgres_sql_database:
+        condition: service_healthy
+    restart: unless-stopped
+
+  03_user_authentication:
+    build: ./00_api_services_containers/03_user_authentication
+    container_name: 03_user_authentication
+    environment:
+      DATABASE_URL: postgresql://${POSTGRES_USER:-romdynamics}:${POSTGRES_PASSWORD:-dev-password-change-me}@01_postgres_sql_database:5432/${POSTGRES_DB:-romdynamics}
+      AUTH_SECRET: ${AUTH_SECRET:-dev-secret-change-me}
+      TELEGRAM_SERVICE_URL: http://08_telegram_bot_monitoring_api_logs:8000
+      AUTH_TTL_SECONDS: ${AUTH_TTL_SECONDS:-3600}
+    depends_on:
+      01_postgres_sql_database:
+        condition: service_healthy
+      08_telegram_bot_monitoring_api_logs:
+        condition: service_healthy
+    restart: unless-stopped
+
+  08_telegram_bot_monitoring_api_logs:
+    build: ./00_api_services_containers/08_telegram_bot_monitoring_api_logs
+    container_name: 08_telegram_bot_monitoring_api_logs
+    environment:
+      TELEGRAM_BOT_TOKEN: ${TELEGRAM_BOT_TOKEN:-123456:test-token}
+      TELEGRAM_CHAT_ID: ${TELEGRAM_CHAT_ID:-123456789}
+      TELEGRAM_API_BASE: ${TELEGRAM_API_BASE:-https://api.telegram.org}
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    restart: unless-stopped
+
+volumes:
+  phase1_postgres_data:

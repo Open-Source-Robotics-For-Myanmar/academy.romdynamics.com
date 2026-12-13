@@ -1,13 +1,47 @@
+-- Phase 1: development 
+
 01_student_landing_webapp/README.md ကို ဖတ်ပါ။ 
 
 00_api_services_containers/00_nginx_proxy 
 00_api_services_containers/03_user_authentication 
 00_api_services_containers/01_postgres_sql_database
-00_api_services_containers/06_telegram_bot_monitoring_api_logs
+00_api_services_containers/08_telegram_bot_monitoring_api_logs
 
 00_api_services_containers/00_nginx_proxy/README.md
 00_api_services_containers/01_postgres_sql_database/README.md 
 00_api_services_containers/03_user_authentication/README.md 
-00_api_services_containers/06_telegram_bot_monitoring_api_logs/README.md တိုကို ဖတ်ပြီး 
+00_api_services_containers/08_telegram_bot_monitoring_api_logs/README.md တိုကို ဖတ်ပြီး 
 
-Phase 1: development စတင်လုပ်ဆောင်မည်ဖြစ်သည်။ git commit မတင်ပါနဲ့ 
+user, sign up, sign in, telegram notification ကိုသာစတင်စမ်းသပ်မည်ဖြစ်သည်။ 
+
+စတင်လုပ်ဆောင်မည်ဖြစ်သည်။ git commit မတင်ပါနဲ့ 
+
+redis cache မသုံးပါ။ 
+
+containers များ၏ နာမည်နှင့် docker-compose မှာပါဝင်သောနာမည်တို့သည် 00_api_services_containers folder ထဲမှ သက်ဆိုင်ရာ folder name များကိုသာအသုံးပြုမည်ဖြစ်သည်။ container အပိုလုံးဝမသုံးရ သုံးဖို့ လိုအပ်ပါက ငါ့ကို ပြောပါ။
+
+
+
+
+
+-- Phase 2: student_landing_webapp development 
+
+
+01_student_landing_webapp/README.md ကိုဖတ်ပါ၊ ယခုအခါ landing page UI/UX Design စတင်ရေးသားမှာဖြစ်ပါတယ်။
+
+UI/UX Design ဟာ Coursera လိုဖြစ်ရမှာဖြစ်ပြီး၊ current phase 2 မှာတော့ http://deepblue.romdynamics.com/ မှ course အချက်အလက်များကို ယူထားပြီး 00_api_services_containers/01_postgres_sql_database အသုံးပြုကာ 
+
+ပုံတွေလိုအပ်ပါက online မှရှာဖွေပြီးထည့်သွင်းပေးထားရမှာဖြစ်ပါတယ်။ 
+
+မှတ်ချက်။   ။ http://deepblue.romdynamics.com/ ရဲ့ UI/UX Design ကိုလုံးဝအသုံးမပြုပါနဲ့။ Coursera Design ကိုသာယူသုံးပေးပါ။ ပြီးမှလိုအပ်ချက်ပေါ်မူတည်ပြီးပြင်ပါမယ်။ 
+
+
+Phase 2 စတည်ဆောက်ရန်အတွက်၊ 
+
+01_student_landing_webapp/README.md 
+00_api_services_containers/01_postgres_sql_database/README.md
+00_api_services_containers/00_nginx_proxy/README.md
+00_api_services_containers/02_courses/README.md 
+00_api_services_containers/08_telegram_bot_monitoring_api_logs/README.md
+
+01_student_landing_webapp သည် container တစ်လုံးအနေနဲ့ တက်လာရမှာဖြစ်ပါတယ်။

@@ -16,3 +16,10 @@ management data table name
 ----------
 
 21_user_login_history_table
+
+
+
+
+
+00_api_services_containers/01_postgres_sql_database/assets_storage သည်၊ ပုံများကိုသိမ်းဆည်းနိုင်ရန်ဖြစ်ပြီး၊ ပုံတွေသိမ်းဆည်းဖို့အတွက် database တွင် ပုံတွေရဲ့ path လမ်းကြောင်းကိုသာသိမ်းဆည်း load လုပ်ရန်ဖြစ်ပါတယ်။ 
+
