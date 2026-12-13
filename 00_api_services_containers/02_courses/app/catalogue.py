@@ -1,28 +1,46 @@
-"""Read-only Phase 2 catalogue. No legacy checkout/admin routes are exposed."""
-import json
+"""Read-only Phase 3 catalogue.
+
+The course documents are read from Postgres. ``table.sql`` in the PostgreSQL
+design directory is the source of truth and is executed on startup, so the
+catalogue cannot drift from the database.
+"""
+from __future__ import annotations
+
 import logging
 import os
-from pathlib import Path
 from contextlib import asynccontextmanager
+from pathlib import Path
+
 import psycopg
-from psycopg.rows import dict_row
-from psycopg.types.json import Jsonb
 from fastapi import FastAPI, HTTPException
+from psycopg.rows import dict_row
+
 
 DATABASE_URL = os.environ["DATABASE_URL"]
+TABLE_SQL = Path(os.getenv("COURSE_TABLE_SQL", "/app/table.sql"))
+
 
 @asynccontextmanager
 async def lifespan(app):
-    with psycopg.connect(DATABASE_URL) as conn:
-        # Additive migration also runs against existing Phase 1 volumes.
-        conn.execute('''CREATE TABLE IF NOT EXISTS "02_course_table" (
-            slug text PRIMARY KEY, data jsonb NOT NULL,
-            created_at timestamptz NOT NULL DEFAULT now())''')
-        for item in json.loads(Path(__file__).with_name("catalogue.json").read_text()):
-            conn.execute('INSERT INTO "02_course_table" (slug, data) VALUES (%s, %s) ON CONFLICT (slug) DO NOTHING', (item["slug"], Jsonb(item)))
+    with psycopg.connect(DATABASE_URL, row_factory=dict_row) as conn:
+        conn.execute(
+            '''
+            CREATE TABLE IF NOT EXISTS "02_course_table" (
+                slug text PRIMARY KEY,
+                data jsonb NOT NULL,
+                created_at timestamptz NOT NULL DEFAULT now()
+            )
+            '''
+        )
+        if TABLE_SQL.exists():
+            conn.execute(TABLE_SQL.read_text(encoding="utf-8"))
+        else:
+            logging.warning("Course table SQL not found at %s", TABLE_SQL)
     yield
 
+
 app = FastAPI(title="ROM Dynamics Learn — Course Catalogue", root_path="/api/courses", lifespan=lifespan)
+
 
 def read(sql, params=()):
     try:
@@ -32,14 +50,17 @@ def read(sql, params=()):
         logging.exception("Catalogue database request failed")
         raise HTTPException(503, "Course catalogue is temporarily unavailable.")
 
+
 @app.get("/health")
 def health():
     read('SELECT 1 FROM "02_course_table" LIMIT 1')
     return {"status": "ok", "database": "ok"}
 
+
 @app.get("/")
 def courses():
     return {"items": [row["data"] for row in read('SELECT data FROM "02_course_table" ORDER BY slug')]}
+
 
 @app.get("/{slug}")
 def course(slug: str):

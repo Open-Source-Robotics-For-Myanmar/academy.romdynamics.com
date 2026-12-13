@@ -21,6 +21,8 @@ services:
   01_student_landing_webapp:
     build: ./01_student_landing_webapp
     container_name: 01_student_landing_webapp
+    ports:
+      - "8080:8080"
     restart: unless-stopped
 
   01_postgres_sql_database:
@@ -44,7 +46,10 @@ services:
     build: ./00_api_services_containers/02_courses
     container_name: 02_courses
     environment:
+      COURSE_TABLE_SQL: /app/table.sql
       DATABASE_URL: postgresql://${POSTGRES_USER:-romdynamics}:${POSTGRES_PASSWORD:-dev-password-change-me}@01_postgres_sql_database:5432/${POSTGRES_DB:-romdynamics}
+    volumes:
+      - ./00_api_services_containers/01_postgres_sql_database/database_design/postgresql_database_design_v1/table.sql:/app/table.sql:ro
     depends_on:
       01_postgres_sql_database:
         condition: service_healthy
