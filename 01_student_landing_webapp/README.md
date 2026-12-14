@@ -30,13 +30,12 @@ contain the former lab brand or old source URLs.
 `flutter_app/` is a Material 3 app using the Coursera-inspired blue seed
 (`#0056D2`) and a light theme. Responsive behaviour:
 
-- Phone: single-column catalogue, bottom-friendly spacing, no top menu,
-  stacked course detail.
-- Tablet: two-column catalogue/detail layouts, larger touch targets.
-- Laptop/desktop: constrained reading width, sticky course-detail fee panel,
-  direct hero layout, hover/focus states. The page intentionally has no top
-  app bar, drawer, or sidebar navigation; the hero exposes Sign in / Create
-  account directly.
+- On phones and tablets, the top-left menu button opens a drawer. The button
+  stays visible while the catalogue scrolls.
+- At 1000 logical pixels of usable width with normal text scaling, the menu
+  becomes a persistent left sidebar. Enlarging text raises that threshold.
+- Dashboard, Courses, Learning path, Wallet and Support navigate to sections
+  on the same page. Wallet leads to the student account panel.
 
 The catalogue is loaded from `/api/courses/`; authentication from
 `/api/auth/signup`, `/api/auth/signin` and `/api/auth/me`. The API base is
@@ -59,13 +58,11 @@ the work:
    Screens consume those tokens instead of repeating raw sizes.
 2. **Responsive layout** — `LayoutBuilder` measures the parent's available
    width/height (not the window) and chooses layouts; `MediaQuery` is used for
-   platform/device-independent window metrics. `GridView` uses `maxExtent` so
-   the number of columns changes with the available space, and
-   `CourseCover` derives its height from the width at `16:9` with a max height.
-3. **Adaptive components** — the catalogue switches from a single column to
-   multiple columns, and course detail layouts switch at narrow/tablet/desktop
-   breakpoints. There is no top app bar, drawer, or sidebar menu; the hero
-   carries the primary Sign in / Create account actions.
+   text scaling. The catalogue fits one to four columns into the space
+   remaining beside the menu. Each row grows with its tallest card.
+3. **Adaptive components** — the sidebar and drawer share destinations and
+   account actions. Compact screens use a category dropdown and wider screens
+   use filter chips.
 4. **Constraint-based layout** — `Expanded`/`Flexible`, `Wrap`, `Center`,
    `AspectRatio`, `ConstrainedBox` and `LayoutBuilder` let children share the
    parent's space. Fixed widths are confined to intentional scaffolds (sidebar,

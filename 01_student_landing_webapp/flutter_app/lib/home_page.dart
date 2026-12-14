@@ -1,6 +1,7 @@
 // Responsive landing page: hero, catalogue, and account sections.
 
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart' show RenderAbstractViewport;
 
 import 'api_service.dart';
 import 'auth_controller.dart';
@@ -24,9 +25,9 @@ class _HomePageState extends State<HomePage> {
   late final CourseService _coursesService;
   final ScrollController _scrollController = ScrollController();
   final List<Course> _courses = <Course>[];
-  final GlobalKey _coursesKey = GlobalKey();
+  final _anchors = {for (final item in _Destination.values) item: GlobalKey()};
+  _Destination _selected = _Destination.dashboard;
   final _search = TextEditingController();
-  final GlobalKey _accountKey = GlobalKey();
 
   bool _loading = true;
   String? _error;
@@ -101,14 +102,43 @@ class _HomePageState extends State<HomePage> {
     });
   }
 
-  void _scrollTo(GlobalKey key) {
-    final context = key.currentContext;
-    if (context == null) return;
+  void _scrollTo(_Destination item) {
+    final target = _anchors[item]!.currentContext;
+    if (target == null) return;
+    FocusManager.instance.primaryFocus?.unfocus();
+    setState(() => _selected = item);
     Scrollable.ensureVisible(
-      context,
+      target,
       duration: AppMotion.duration(context, 380),
       curve: Curves.easeOutCubic,
     );
+  }
+
+  bool _onScrollEnd(ScrollEndNotification event) {
+    if (event.depth != 0) return false;
+    final metrics = event.metrics;
+    // The final sections can share a scroll position when they fit together.
+    // Keep the chosen destination highlighted in that case.
+    final offsets = <_Destination, double>{};
+    for (final entry in _anchors.entries) {
+      final box = entry.value.currentContext?.findRenderObject();
+      if (box == null || !box.attached) continue;
+      offsets[entry.key] = RenderAbstractViewport.of(box)
+          .getOffsetToReveal(box, 0)
+          .offset;
+    }
+    if (metrics.extentAfter <= 1 &&
+        (offsets[_selected] ?? -1) >= metrics.pixels - 1) {
+      return false;
+    }
+    final active = metrics.extentAfter <= 1
+        ? _Destination.support
+        : _Destination.values.lastWhere(
+            (item) => (offsets[item] ?? double.infinity) <= metrics.pixels + 1,
+            orElse: () => _Destination.dashboard,
+          );
+    if (active != _selected) setState(() => _selected = active);
+    return false;
   }
 
   @override
@@ -118,50 +148,109 @@ class _HomePageState extends State<HomePage> {
       return const Scaffold(body: Center(child: CircularProgressIndicator()));
     }
 
-    return Scaffold(
-      body: SafeArea(
-        child: SingleChildScrollView(
-          controller: _scrollController,
-          child: Center(
-            child: ConstrainedBox(
-              constraints: const BoxConstraints(
-                maxWidth: AppBreakpoints.contentMaxWidth,
-              ),
-              child: LayoutBuilder(
-                builder: (context, constraints) {
-                  final inset = AppBreakpoints.gutter(constraints.maxWidth);
-                  final gap = SizedBox(
-                    height: constraints.maxWidth < AppBreakpoints.mobile
-                        ? AppSpacing.lg
-                        : AppSpacing.xl,
-                  );
-                  return Padding(
-                    padding: EdgeInsets.symmetric(horizontal: inset),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      children: [
-                        _BrandRow(onAccount: () => _scrollTo(_accountKey)),
-                        _Hero(onExplore: () => _scrollTo(_coursesKey)),
-                        gap,
-                        KeyedSubtree(
-                          key: _coursesKey,
-                          child: _coursesSection(),
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final wide =
+            constraints.maxWidth / AppBreakpoints.readingScale(context) >=
+            AppBreakpoints.sidebar;
+        final menu = _StudentMenu(
+          selected: _selected,
+          onSelect: _scrollTo,
+          modal: !wide,
+        );
+        return Scaffold(
+          drawer: wide ? null : Drawer(child: SafeArea(child: menu)),
+          body: SafeArea(
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                if (wide) ...[
+                  SizedBox(
+                    width: AppBreakpoints.sidebarWidth(constraints.maxWidth),
+                    child: menu,
+                  ),
+                  const VerticalDivider(width: 1),
+                ],
+                Expanded(
+                  child: Column(
+                    children: [
+                      if (!wide)
+                        _BrandRow(
+                          onAccount: () => _scrollTo(_Destination.wallet),
                         ),
-                        gap,
-                        _howItWorks(),
-                        gap,
-                        KeyedSubtree(
-                          key: _accountKey,
-                          child: _accountSection(),
+                      Expanded(child: _pageContent()),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+          ),
+        );
+      },
+    );
+  }
+
+  Widget _pageContent() {
+    return NotificationListener<ScrollEndNotification>(
+      onNotification: _onScrollEnd,
+      child: SingleChildScrollView(
+        controller: _scrollController,
+        child: Center(
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(
+              maxWidth: AppBreakpoints.contentMaxWidth,
+            ),
+            child: LayoutBuilder(
+              builder: (context, constraints) {
+                final inset = AppBreakpoints.gutter(constraints.maxWidth);
+                final gap = SizedBox(
+                  height: constraints.maxWidth < AppBreakpoints.mobile
+                      ? AppSpacing.lg
+                      : AppSpacing.xl,
+                );
+                return Padding(
+                  padding: EdgeInsets.symmetric(horizontal: inset),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      KeyedSubtree(
+                        key: _anchors[_Destination.dashboard],
+                        child: Padding(
+                          padding: EdgeInsets.only(
+                            top: Scaffold.of(context).hasDrawer
+                                ? 0
+                                : AppSpacing.lg,
+                          ),
+                          child: _Hero(
+                            onExplore: () => _scrollTo(_Destination.courses),
+                          ),
                         ),
-                        gap,
-                        _contactFooter(),
-                        gap,
-                      ],
-                    ),
-                  );
-                },
-              ),
+                      ),
+                      gap,
+                      KeyedSubtree(
+                        key: _anchors[_Destination.courses],
+                        child: _coursesSection(),
+                      ),
+                      gap,
+                      KeyedSubtree(
+                        key: _anchors[_Destination.learning],
+                        child: _howItWorks(),
+                      ),
+                      gap,
+                      KeyedSubtree(
+                        key: _anchors[_Destination.wallet],
+                        child: _accountSection(),
+                      ),
+                      gap,
+                      KeyedSubtree(
+                        key: _anchors[_Destination.support],
+                        child: _contactFooter(),
+                      ),
+                      gap,
+                    ],
+                  ),
+                );
+              },
             ),
           ),
         ),
@@ -547,7 +636,7 @@ class _HomePageState extends State<HomePage> {
             Wrap(
               children: [
                 TextButton(
-                  onPressed: () => _scrollTo(_coursesKey),
+                  onPressed: () => _scrollTo(_Destination.courses),
                   child: const Text('Courses'),
                 ),
                 if (!AuthScope.of(context).isAuthenticated) ...[
@@ -751,7 +840,7 @@ class _BrandRow extends StatelessWidget {
           children: [
             BrandMark(size: compact ? 32 : 38),
             const SizedBox(width: 10),
-            Flexible(child: Wordmark(compact: compact)),
+            if (width >= 260) Flexible(child: Wordmark(compact: compact)),
           ],
         );
         final actions = user != null
@@ -759,6 +848,12 @@ class _BrandRow extends StatelessWidget {
                 tooltip: 'My account',
                 onPressed: onAccount,
                 icon: Avatar(user: user, size: 36),
+              )
+            : width < 260
+            ? IconButton(
+                tooltip: 'Sign in',
+                icon: const Icon(Icons.login_rounded),
+                onPressed: () => Navigator.pushNamed(context, '/sign-in'),
               )
             : Wrap(
                 spacing: 8,
@@ -775,9 +870,18 @@ class _BrandRow extends StatelessWidget {
                 ],
               );
         return Padding(
-          padding: EdgeInsets.symmetric(vertical: compact ? 8 : 14),
+          padding: EdgeInsets.symmetric(
+            horizontal: 8,
+            vertical: compact ? 6 : 10,
+          ),
           child: Row(
             children: [
+              IconButton(
+                tooltip: 'Open menu',
+                icon: const Icon(Icons.menu_rounded),
+                onPressed: Scaffold.of(context).openDrawer,
+              ),
+              const SizedBox(width: 4),
               Expanded(child: brand),
               actions,
             ],
@@ -1094,6 +1198,170 @@ class _Fact extends StatelessWidget {
           ),
         ),
       ],
+    );
+  }
+}
+
+enum _Destination {
+  dashboard('Dashboard', Icons.dashboard_outlined),
+  courses('Courses', Icons.menu_book_outlined),
+  learning('Learning path', Icons.route_outlined),
+  wallet('Wallet', Icons.account_balance_wallet_outlined),
+  support('Support', Icons.support_agent_rounded);
+
+  const _Destination(this.label, this.icon);
+  final String label;
+  final IconData icon;
+}
+
+class _StudentMenu extends StatelessWidget {
+  const _StudentMenu({
+    required this.selected,
+    required this.onSelect,
+    required this.modal,
+  });
+
+  final _Destination selected;
+  final ValueChanged<_Destination> onSelect;
+  final bool modal;
+
+  @override
+  Widget build(BuildContext context) {
+    final auth = AuthScope.of(context);
+    final user = auth.user;
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    void close() {
+      if (modal) Scaffold.of(context).closeDrawer();
+    }
+
+    void open(String route) {
+      close();
+      Navigator.pushNamed(context, route);
+    }
+
+    return Material(
+      color: scheme.surface,
+      child: LayoutBuilder(
+        builder: (context, constraints) {
+          return SingleChildScrollView(
+            primary: false,
+            child: ConstrainedBox(
+              constraints: BoxConstraints(minHeight: constraints.maxHeight),
+              child: Padding(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 12,
+                  vertical: 20,
+                ),
+                child: Column(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        Padding(
+                          padding: const EdgeInsets.only(left: 8),
+                          child: Row(
+                            children: [
+                              const BrandMark(size: 36),
+                              const SizedBox(width: 10),
+                              const Expanded(child: Wordmark()),
+                              if (modal)
+                                IconButton(
+                                  tooltip: 'Close menu',
+                                  onPressed: close,
+                                  icon: const Icon(Icons.close_rounded),
+                                ),
+                            ],
+                          ),
+                        ),
+                        Padding(
+                          padding: const EdgeInsets.fromLTRB(14, 32, 8, 10),
+                          child: Text(
+                            'STUDENT PORTAL',
+                            style: theme.textTheme.labelSmall?.copyWith(
+                              letterSpacing: 1.2,
+                              fontWeight: FontWeight.w700,
+                              color: scheme.onSurfaceVariant,
+                            ),
+                          ),
+                        ),
+                        for (final item in _Destination.values)
+                          Padding(
+                            padding: const EdgeInsets.symmetric(vertical: 2),
+                            child: ListTile(
+                              key: ValueKey('menu-${item.name}'),
+                              leading: Icon(item.icon, size: 22),
+                              title: Text(item.label),
+                              titleTextStyle: theme.textTheme.labelLarge,
+                              iconColor: scheme.onSurfaceVariant,
+                              minLeadingWidth: 22,
+                              contentPadding: const EdgeInsets.symmetric(
+                                horizontal: 14,
+                              ),
+                              shape: RoundedRectangleBorder(
+                                borderRadius: BorderRadius.circular(
+                                  AppRadii.sm,
+                                ),
+                              ),
+                              selected: selected == item,
+                              selectedColor: scheme.primary,
+                              selectedTileColor: scheme.primaryContainer
+                                  .withValues(alpha: .55),
+                              onTap: () {
+                                close();
+                                onSelect(item);
+                              },
+                            ),
+                          ),
+                      ],
+                    ),
+                    Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        const Divider(height: 36),
+                        if (user != null) ...[
+                          Row(
+                            children: [
+                              Avatar(user: user, size: 34),
+                              const SizedBox(width: 10),
+                              Expanded(
+                                child: Text(
+                                  user.fullName,
+                                  style: theme.textTheme.titleSmall,
+                                ),
+                              ),
+                            ],
+                          ),
+                          TextButton.icon(
+                            onPressed: () {
+                              close();
+                              auth.signOut();
+                            },
+                            icon: const Icon(Icons.logout_rounded),
+                            label: const Text('Sign out'),
+                          ),
+                        ] else ...[
+                          FilledButton(
+                            onPressed: () => open('/sign-in'),
+                            child: const Text('Sign in'),
+                          ),
+                          const SizedBox(height: 8),
+                          OutlinedButton(
+                            onPressed: () => open('/sign-up'),
+                            child: const Text('Create account'),
+                          ),
+                        ],
+                      ],
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          );
+        },
+      ),
     );
   }
 }

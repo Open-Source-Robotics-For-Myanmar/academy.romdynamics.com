@@ -449,7 +449,8 @@ void main() {
         (440, 1),
         (640, 2),
         (820, 2),
-        (1024, 3),
+        (1024, 2),
+        (1280, 3),
         (1440, 4),
         (2560, 4),
       ]) {
@@ -458,7 +459,10 @@ void main() {
         final first = tester.getTopLeft(covers.first);
         final last = tester.getTopRight(covers.at(columns - 1));
         expect(last.dy, first.dy);
-        expect(width - last.dx, closeTo(first.dx, 1));
+        final left = width < 1000
+            ? 0
+            : tester.getTopRight(find.byType(VerticalDivider)).dx;
+        expect(width - last.dx, closeTo(first.dx - left, 1));
         if (columns < 4) {
           expect(
             tester.getTopLeft(covers.at(columns)).dy,
@@ -490,6 +494,85 @@ void main() {
       expect(covers, findsNWidgets(2));
     },
   );
+
+  testWidgets('Desktop sidebar stays visible and jumps to all five sections', (
+    tester,
+  ) async {
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(1440, 780);
+    addTearDown(tester.view.reset);
+    await tester.pumpWidget(
+      responsiveApp(
+        HomePage(coursesService: _FakeCourseService(_catalogCourses())),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.byTooltip('Open menu'), findsNothing);
+    final dashboard = find.byKey(const ValueKey('menu-dashboard'));
+    final origin = tester.getTopLeft(dashboard);
+    for (final (name, title) in [
+      ('courses', 'Course catalogue'),
+      ('learning', 'From fundamentals to a working system.'),
+      ('wallet', 'Your learning, your progress.'),
+      ('support', 'Questions before you enroll?'),
+      ('dashboard', 'Learn by building the machines of tomorrow.'),
+    ]) {
+      final tile = find.byKey(ValueKey('menu-$name'));
+      await tester.tap(tile);
+      await tester.pumpAndSettle();
+      expect(tester.widget<ListTile>(tile).selected, isTrue);
+      expect(tester.getTopLeft(dashboard), origin);
+      expect(tester.getCenter(find.text(title)).dy, inInclusiveRange(0, 780));
+    }
+  });
+
+  testWidgets(
+    'Phone menu closes after navigating and remains reachable while scrolling',
+    (tester) async {
+      tester.view.devicePixelRatio = 1;
+      tester.view.physicalSize = const Size(390, 710);
+      addTearDown(tester.view.reset);
+      await tester.pumpWidget(
+        responsiveApp(
+          HomePage(coursesService: _FakeCourseService(_catalogCourses())),
+        ),
+      );
+      await tester.pumpAndSettle();
+      for (final (name, title) in [
+        ('Support', 'Questions before you enroll?'),
+        ('Dashboard', 'Learn by building the machines of tomorrow.'),
+      ]) {
+        await tester.tap(find.byTooltip('Open menu'));
+        await tester.pumpAndSettle();
+        expect(find.byType(Drawer), findsOneWidget);
+        await tester.tap(find.widgetWithText(ListTile, name));
+        await tester.pumpAndSettle();
+        expect(find.byType(Drawer), findsNothing);
+        expect(tester.getCenter(find.text(title)).dy, inInclusiveRange(0, 710));
+      }
+    },
+  );
+
+  testWidgets('Drawer handles large text on a short screen', (tester) async {
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(320, 420);
+    addTearDown(tester.view.reset);
+    await tester.pumpWidget(
+      responsiveApp(
+        HomePage(coursesService: _FakeCourseService(_catalogCourses())),
+        scale: 2,
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('Open menu'));
+    await tester.pumpAndSettle();
+    final support = find.byKey(const ValueKey('menu-support'));
+    await tester.ensureVisible(support);
+    await tester.tap(support);
+    await tester.pumpAndSettle();
+    expect(find.byType(Drawer), findsNothing);
+    expect(tester.takeException(), isNull);
+  });
 
   testWidgets('Narrow layouts and double text size allow content to grow', (
     tester,

@@ -34,6 +34,9 @@ abstract final class AppBreakpoints {
   static const double mobile = 600;
   static const double tablet = 760;
   static const double desktop = 920;
+  static const double sidebar = 1000;
+  static double sidebarWidth(double width) => (width * .16).clamp(216, 252);
+
   static const double contentMaxWidth = 1360;
   static const double authMaxWidth = 1080;
   static const double detailMaxWidth = 1160;
@@ -47,7 +50,7 @@ abstract final class AppBreakpoints {
       (MediaQuery.textScalerOf(context).scale(16) / 16).clamp(1, 2);
 
   static int columns(BuildContext context, double width) {
-    final minimum = 280 * readingScale(context);
+    final minimum = 264 * readingScale(context);
     return ((width + AppSpacing.md) / (minimum + AppSpacing.md)).floor().clamp(
       1,
       4,

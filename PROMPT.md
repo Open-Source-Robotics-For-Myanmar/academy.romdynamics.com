@@ -74,3 +74,13 @@ LayoutBuilder               Parent ရဲ့ available width / height ကို�
 MediaQuery                   App window ရဲ့ လက်ရှိ dimensions ကို သိနိုင်တယ်။
 Expanded / Flexible          ကျန်ရှိနေတဲ့ space ကို အချိုးကျ ခွဲဝေပေးတယ်။
 GridView / Wrap             Screen အကျယ်အလိုက် Column အရေအတွက်နဲ့ Component နေရာချထားမှု ပြောင်းပေးတယ်။ စလုပ်ပါ။
+
+
+
+-- Phase 5: 
+
+nginx proxy မှာ , staging testing အတွက် ၊ studentportal.romdynamics.com ကိုသုံးပါမယ်။ 
+
+port 80 နဲ့ ပဲ ssl မပါပဲနဲ့ http နဲ့ သွားပါဦးမယ်။ 
+
+production မှာတော့ learn.romdynamics.com နဲ့သွားပြီး https ssl 443 နဲ့သွားပါမယ်။ အာ့ဒီ setting ကို တစ်ချက်တည်းချိန်ထားလို့ရအောင်ပြင်ပေးပါလား
