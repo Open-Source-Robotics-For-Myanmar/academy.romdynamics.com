@@ -30,9 +30,13 @@ No Redis service is defined or used.
 ## Run
 
 ```bash
-docker compose up -d --build
+./deploy.sh
+# or: docker compose up -d --build
 docker compose ps
 ```
+
+`deploy.sh` creates `.env` from `.env.example` when missing and builds images
+before starting, which avoids reusing old images after `git pull`.
 
 Gateway: `http://127.0.0.1:80` (also `http://127.0.0.1:18080`)
 

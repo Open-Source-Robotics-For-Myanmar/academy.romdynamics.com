@@ -27,8 +27,14 @@ services:
   01_student_landing_webapp:
     build: ./01_student_landing_webapp
     container_name: 01_student_landing_webapp
-    ports:
-      - "8080:8080"
+    expose:
+      - "8080"
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q -O /dev/null http://127.0.0.1:8080/health || exit 1"]
+      interval: 10s
+      timeout: 3s
+      retries: 10
+      start_period: 30s
     restart: unless-stopped
 
   01_postgres_sql_database:
@@ -56,6 +62,12 @@ services:
       DATABASE_URL: postgresql://${POSTGRES_USER:-romdynamics}:${POSTGRES_PASSWORD:-dev-password-change-me}@01_postgres_sql_database:5432/${POSTGRES_DB:-romdynamics}
     volumes:
       - ./00_api_services_containers/01_postgres_sql_database/database_design/postgresql_database_design_v1/table.sql:/app/table.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "python -c \"import urllib.request; urllib.request.urlopen('http://localhost:8000/health', timeout=2)\""]
+      interval: 10s
+      timeout: 3s
+      retries: 10
+      start_period: 60s
     depends_on:
       01_postgres_sql_database:
         condition: service_healthy
@@ -69,6 +81,12 @@ services:
       AUTH_SECRET: ${AUTH_SECRET:-dev-secret-change-me}
       TELEGRAM_SERVICE_URL: http://08_telegram_bot_monitoring_api_logs:8000
       AUTH_TTL_SECONDS: ${AUTH_TTL_SECONDS:-3600}
+    healthcheck:
+      test: ["CMD-SHELL", "python -c \"import urllib.request; urllib.request.urlopen('http://localhost:8000/health', timeout=2)\""]
+      interval: 10s
+      timeout: 3s
+      retries: 10
+      start_period: 60s
     depends_on:
       01_postgres_sql_database:
         condition: service_healthy
@@ -85,6 +103,12 @@ services:
       TELEGRAM_API_BASE: ${TELEGRAM_API_BASE:-https://api.telegram.org}
     extra_hosts:
       - "host.docker.internal:host-gateway"
+    healthcheck:
+      test: ["CMD-SHELL", "python -c \"import urllib.request; urllib.request.urlopen('http://localhost:8000/health', timeout=2)\""]
+      interval: 10s
+      timeout: 3s
+      retries: 10
+      start_period: 60s
     restart: unless-stopped
 
 volumes:
