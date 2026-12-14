@@ -5,6 +5,7 @@ cd "$(dirname "$0")"
 
 export APP_ENV=staging
 export STAGING_DOMAIN=studentportal.bynrobotics.com
+trap 'status=$?; echo "ERROR: staging deployment failed (exit ${status})." >&2; exit "$status"' ERR
 
 if [ ! -f .env ]; then
     echo "Creating .env from .env.example"
@@ -12,20 +13,16 @@ if [ ! -f .env ]; then
 fi
 
 echo "==> Checking Docker access"
-if timeout 10s docker info >/dev/null 2>&1; then
+if docker info >/dev/null 2>&1; then
     DC=(docker compose)
+    echo "Using Docker without sudo."
 else
     DC=(sudo env APP_ENV=staging STAGING_DOMAIN=studentportal.bynrobotics.com docker compose)
+    echo "Using Docker with sudo."
 fi
 
-echo "==> Validating staging configuration (HTTP only, no TLS)"
-"${DC[@]}" config --quiet
+echo "==> Building and starting staging at http://${STAGING_DOMAIN} (HTTP, no SSL)"
+"${DC[@]}" up -d --build --wait --wait-timeout 180
 
-echo "==> Building images and starting staging at http://${STAGING_DOMAIN}"
-if "${DC[@]}" up --help 2>/dev/null | grep -q -- '--wait'; then
-    "${DC[@]}" --progress plain up -d --build --wait --wait-timeout 180
-else
-    "${DC[@]}" --progress plain up -d --build
-fi
-echo "==> Staging services:"
+echo "==> Deployment succeeded. Service status:"
 "${DC[@]}" ps
