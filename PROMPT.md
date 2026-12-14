@@ -79,7 +79,7 @@ GridView / Wrap             Screen အကျယ်အလိုက် Column အ�
 
 -- Phase 5: 
 
-nginx proxy မှာ , staging testing အတွက် ၊ studentportal.romdynamics.com ကိုသုံးပါမယ်။ 
+nginx proxy မှာ staging testing အတွက် studentportal.bynrobotics.com ကို HTTP port 80 ဖြင့် SSL မပါဘဲသုံးပါမယ်။
 
 port 80 နဲ့ ပဲ ssl မပါပဲနဲ့ http နဲ့ သွားပါဦးမယ်။ 
 

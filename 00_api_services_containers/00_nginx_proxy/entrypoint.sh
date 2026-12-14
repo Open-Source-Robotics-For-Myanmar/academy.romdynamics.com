@@ -2,7 +2,7 @@
 set -eu
 
 APP_ENV="${APP_ENV:-staging}"
-STAGING_DOMAIN="${STAGING_DOMAIN:-studentportal.romdynamics.com}"
+STAGING_DOMAIN="${STAGING_DOMAIN:-studentportal.bynrobotics.com}"
 PRODUCTION_DOMAIN="${PRODUCTION_DOMAIN:-learn.romdynamics.com}"
 SSL_CERT="${SSL_CERT:-/etc/ssl/certs/learn.romdynamics.com.crt}"
 SSL_KEY="${SSL_KEY:-/etc/ssl/private/learn.romdynamics.com.key}"

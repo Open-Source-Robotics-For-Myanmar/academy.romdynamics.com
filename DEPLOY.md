@@ -29,7 +29,7 @@ docker compose up -d --build
 
 ## Environment
 
-Set `APP_ENV=staging` for http://studentportal.romdynamics.com on port 80. For HTTPS, prepare the certificate files described in [the gateway guide](00_api_services_containers/00_nginx_proxy/README.md), set `APP_ENV=production`, then run the same `./deploy.sh` command. Both modes use the host's configured PostgreSQL volume. Use separate installations and credentials for real and test data.
+Set `APP_ENV=staging` for http://studentportal.bynrobotics.com on port 80. Staging uses nginx over plain HTTP and does not require SSL certificates. For HTTPS, prepare the certificate files described in [the gateway guide](00_api_services_containers/00_nginx_proxy/README.md), set `APP_ENV=production`, then run the same `./deploy.sh` command. Both modes use the host's configured PostgreSQL volume. Use separate installations and credentials for real and test data.
 
 For development on a machine without domain or DNS setup, run
 `./deploy_development_machine.sh`. It serves HTTP on port 80 as the default
@@ -37,7 +37,7 @@ nginx site; use `http://localhost` on that machine or `http://<machine-ip>` from
 another device. Set `DEV_HTTP_PORT` in `.env` if port 80 is already occupied.
 
 For a staging server, run `./deploy_staging_server.sh`. It selects the staging
-nginx config and HTTP port 80 regardless of the existing `APP_ENV` value in
-`.env`.
+nginx config for `studentportal.bynrobotics.com` on HTTP port 80, without SSL,
+regardless of the existing `APP_ENV` or `STAGING_DOMAIN` values in `.env`.
 
 See [Phase 6 operations](PHASE6.md) for administrator setup, private receipt storage and mock testing.

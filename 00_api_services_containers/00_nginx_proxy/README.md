@@ -5,7 +5,7 @@ Set `APP_ENV` in the root `.env`, then run `./deploy.sh`. Compose selects the ma
 | APP_ENV | Public address | Ports |
 |---|---|---|
 | development | http://localhost (or the machine's IP address) | HTTP 80 only |
-| staging | http://studentportal.romdynamics.com | HTTP 80 only |
+| staging | http://studentportal.bynrobotics.com | HTTP 80 only |
 | production | https://learn.romdynamics.com | HTTPS 443, HTTP 80 redirects to the fixed HTTPS host |
 
 For a development machine, run `./deploy_development_machine.sh`. It selects the
@@ -23,7 +23,7 @@ From the repository root, check the port bindings without changing the running s
 docker compose config --quiet
 APP_ENV=development docker compose config --quiet
 APP_ENV=production docker compose config --quiet
-curl -f -H 'Host: studentportal.romdynamics.com' http://localhost/api/pcd/rate
+curl -f -H 'Host: studentportal.bynrobotics.com' http://localhost/api/pcd/rate
 ```
 
 `proxy_locations.conf` routes courses, authentication, payments, wallet and PCD requests. Only the Telegram health endpoint is public. The payment decision endpoint for Telegram is internal.

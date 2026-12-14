@@ -4,4 +4,4 @@ services:
       - "80:80"
     environment:
       APP_ENV: staging
-      STAGING_DOMAIN: ${STAGING_DOMAIN:-studentportal.romdynamics.com}
+      STAGING_DOMAIN: ${STAGING_DOMAIN:-studentportal.bynrobotics.com}
