@@ -1,7 +1,9 @@
-/** Small reusable pieces for the landing shell. */
+// Small reusable pieces for the landing shell.
 
 import 'package:flutter/material.dart';
 
+import 'design_system.dart';
+import 'course_art.dart';
 import 'models.dart';
 
 String money(int value) {
@@ -45,6 +47,7 @@ class BrandMark extends StatelessWidget {
           Center(
             child: Text(
               'R',
+              textScaler: TextScaler.noScaling,
               style: TextStyle(
                 color: scheme.onPrimary,
                 fontSize: size * 0.56,
@@ -124,6 +127,7 @@ class Avatar extends StatelessWidget {
       alignment: Alignment.center,
       child: Text(
         user.initials,
+        textScaler: TextScaler.noScaling,
         style: TextStyle(
           color: scheme.onPrimaryContainer,
           fontSize: size * 0.38,
@@ -160,11 +164,14 @@ class SectionHeader extends StatelessWidget {
             children: [
               Text(
                 eyebrow.toUpperCase(),
-                style: (Theme.of(context).textTheme.labelSmall ?? const TextStyle()).copyWith(
-                  color: scheme.primary,
-                  fontWeight: FontWeight.w800,
-                  letterSpacing: 1.4,
-                ),
+                style:
+                    (Theme.of(context).textTheme.labelSmall ??
+                            const TextStyle())
+                        .copyWith(
+                          color: scheme.primary,
+                          fontWeight: FontWeight.w800,
+                          letterSpacing: 1.4,
+                        ),
               ),
               const SizedBox(height: 6),
               Text(title, style: Theme.of(context).textTheme.headlineSmall),
@@ -172,9 +179,8 @@ class SectionHeader extends StatelessWidget {
                 const SizedBox(height: 6),
                 Text(
                   subtitle,
-                  style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                    color: scheme.onSurfaceVariant,
-                  ),
+                  style: Theme.of(context).textTheme.bodyMedium
+                      ?.copyWith(color: scheme.onSurfaceVariant),
                 ),
               ],
             ],
@@ -271,9 +277,8 @@ class EmptyState extends StatelessWidget {
           Text(
             message,
             textAlign: TextAlign.center,
-            style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-              color: scheme.onSurfaceVariant,
-            ),
+            style: Theme.of(context).textTheme.bodyMedium
+                ?.copyWith(color: scheme.onSurfaceVariant),
           ),
           if (action != null) ...[const SizedBox(height: 16), action!],
         ],
@@ -283,100 +288,33 @@ class EmptyState extends StatelessWidget {
 }
 
 class CourseCover extends StatelessWidget {
-  const CourseCover({super.key, required this.course, this.height = 172});
+  const CourseCover({
+    super.key,
+    required this.course,
+    this.height,
+    this.aspectRatio = AppBreakpoints.coverAspectRatio,
+  });
 
   final Course course;
-  final double height;
+
+  /// When null, the cover height follows its width so cards and detail pages
+  /// stay proportional on phone, tablet and laptop layouts.
+  final double? height;
+
+  final double aspectRatio;
 
   @override
   Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
-    final ai = course.category.toLowerCase().contains('artificial');
-    final primary = ai ? scheme.tertiary : scheme.primary;
-    return Container(
-      height: height,
-      width: double.infinity,
-      decoration: BoxDecoration(
-        gradient: LinearGradient(
-          colors: [
-            primary.withValues(alpha: 0.96),
-            scheme.secondary.withValues(alpha: 0.92),
-            scheme.surface,
-          ],
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
-        ),
+    final art = CourseArt(category: course.category, slug: course.slug);
+    if (height != null) return SizedBox(height: height, child: art);
+    return ConstrainedBox(
+      constraints: const BoxConstraints(
+        maxHeight: AppBreakpoints.coverMaxHeight,
       ),
-      child: Stack(
-        children: [
-          Positioned(
-            top: -58,
-            right: -46,
-            child: Container(
-              width: 190,
-              height: 190,
-              decoration: BoxDecoration(
-                color: Colors.white.withValues(alpha: 0.13),
-                shape: BoxShape.circle,
-              ),
-            ),
-          ),
-          Positioned(
-            bottom: -70,
-            left: -40,
-            child: Container(
-              width: 180,
-              height: 180,
-              decoration: BoxDecoration(
-                color: Colors.white.withValues(alpha: 0.1),
-                shape: BoxShape.circle,
-              ),
-            ),
-          ),
-          Center(
-            child: Icon(
-              _categoryIcon(course.category),
-              size: 70,
-              color: Colors.white.withValues(alpha: 0.96),
-            ),
-          ),
-          Align(
-            alignment: Alignment.topLeft,
-            child: Padding(
-              padding: const EdgeInsets.all(14),
-              child: Container(
-                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-                decoration: BoxDecoration(
-                  color: Colors.black.withValues(alpha: 0.22),
-                  borderRadius: BorderRadius.circular(999),
-                ),
-                child: Text(
-                  course.category.toUpperCase(),
-                  style: const TextStyle(
-                    color: Colors.white,
-                    fontSize: 10,
-                    fontWeight: FontWeight.w800,
-                    letterSpacing: 1.1,
-                  ),
-                ),
-              ),
-            ),
-          ),
-        ],
-      ),
+      child: AspectRatio(aspectRatio: aspectRatio, child: art),
     );
   }
 }
-
-IconData _categoryIcon(String category) {
-  final value = category.toLowerCase();
-  if (value.contains('artificial') || value.contains(' ai')) return Icons.psychology_outlined;
-  if (value.contains('robot')) return Icons.smart_toy_outlined;
-  if (value.contains('embedded') || value.contains('hardware')) return Icons.memory_outlined;
-  if (value.contains('computer vision') || value.contains('vision')) return Icons.videocam_outlined;
-  return Icons.engineering_outlined;
-}
-
 
 class AuthShell extends StatelessWidget {
   const AuthShell({
@@ -395,56 +333,56 @@ class AuthShell extends StatelessWidget {
     final scheme = Theme.of(context).colorScheme;
     return Scaffold(
       body: SafeArea(
-        child: Center(
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 1100),
-            child: LayoutBuilder(
-              builder: (context, constraints) {
-                if (constraints.maxWidth >= 900) {
-                  return Row(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      Expanded(
-                        flex: 5,
-                        child: _AuthBanner(scheme: scheme),
-                      ),
-                      const SizedBox(width: 32),
-                      Expanded(
-                        flex: 6,
-                        child: _AuthCard(
-                          heading: heading,
-                          subtitle: subtitle,
-                          child: child,
-                        ),
-                      ),
-                    ],
-                  );
-                }
-                return SingleChildScrollView(
-                  padding: const EdgeInsets.all(20),
+        child: LayoutBuilder(
+          builder: (context, constraints) {
+            final wide =
+                constraints.maxWidth / AppBreakpoints.readingScale(context) >=
+                AppBreakpoints.desktop;
+            final form = _AuthCard(
+              heading: heading,
+              subtitle: subtitle,
+              child: child,
+            );
+            return Center(
+              child: SingleChildScrollView(
+                padding: EdgeInsets.all(
+                  AppBreakpoints.gutter(constraints.maxWidth),
+                ),
+                child: ConstrainedBox(
+                  constraints: BoxConstraints(
+                    maxWidth: wide ? AppBreakpoints.authMaxWidth : 540,
+                  ),
                   child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
                       Row(
                         children: [
-                          const BrandMark(size: 42),
+                          if (Navigator.canPop(context)) const BackButton(),
+                          const BrandMark(size: 36),
                           const SizedBox(width: 12),
-                          const Wordmark(),
+                          const Flexible(child: Wordmark()),
                         ],
                       ),
-                      const SizedBox(height: 28),
-                      _AuthCard(
-                        heading: heading,
-                        subtitle: subtitle,
-                        child: child,
-                      ),
-                      const SizedBox(height: 24),
+                      const SizedBox(height: AppSpacing.md),
+                      if (wide)
+                        Row(
+                          children: [
+                            Expanded(
+                              flex: 5,
+                              child: _AuthBanner(scheme: scheme),
+                            ),
+                            const SizedBox(width: AppSpacing.lg),
+                            Expanded(flex: 6, child: form),
+                          ],
+                        )
+                      else
+                        form,
                     ],
                   ),
-                );
-              },
-            ),
-          ),
+                ),
+              ),
+            );
+          },
         ),
       ),
     );
@@ -458,102 +396,27 @@ class _AuthBanner extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.all(32),
+    return DecoratedBox(
       decoration: BoxDecoration(
-        gradient: LinearGradient(
-          colors: [scheme.primary, scheme.secondary],
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
-        ),
-        borderRadius: BorderRadius.circular(32),
+        color: scheme.primaryContainer.withValues(alpha: .5),
+        borderRadius: BorderRadius.circular(AppRadii.lg),
       ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            children: [
-              Container(
-                width: 54,
-                height: 54,
-                alignment: Alignment.center,
-                decoration: BoxDecoration(
-                  color: Colors.white.withValues(alpha: 0.16),
-                  borderRadius: BorderRadius.circular(18),
-                ),
-                child: const Icon(Icons.smart_toy_outlined, color: Colors.white, size: 30),
-              ),
-              const SizedBox(width: 14),
-              Expanded(
-                child: Text(
-                  'ROM Dynamics Learn',
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(
-                    color: Colors.white,
-                    fontSize: 20,
-                    fontWeight: FontWeight.w800,
-                  ),
-                ),
-              ),
-            ],
-          ),
-          const Spacer(),
-          Text(
-            'Learn by building\nthe machines of tomorrow.',
-            style: const TextStyle(
-              color: Colors.white,
-              fontSize: 34,
-              height: 1.12,
-              fontWeight: FontWeight.w800,
-              letterSpacing: -0.8,
+      child: Padding(
+        padding: const EdgeInsets.all(AppSpacing.lg),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            const AspectRatio(aspectRatio: 1.6, child: CourseArt()),
+            const SizedBox(height: AppSpacing.lg),
+            Text(
+              'Learn by building the machines of tomorrow.',
+              style: Theme.of(context).textTheme.headlineLarge,
             ),
-          ),
-          const SizedBox(height: 16),
-          Text(
-            'Practical diplomas and classes in autonomous robotics, AI, and embedded systems.',
-            style: TextStyle(
-              color: Colors.white.withValues(alpha: 0.9),
-              fontSize: 15,
-              height: 1.45,
+            const SizedBox(height: AppSpacing.sm),
+            const Text(
+              'Practical diplomas and classes in robotics, AI and embedded systems.',
             ),
-          ),
-          const SizedBox(height: 28),
-          Wrap(
-            spacing: 10,
-            runSpacing: 10,
-            children: const [
-              _AuthChip('Material 3'),
-              _AuthChip('Responsive'),
-              _AuthChip('Flutter web'),
-            ],
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-class _AuthChip extends StatelessWidget {
-  const _AuthChip(this.label);
-
-  final String label;
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-      decoration: BoxDecoration(
-        color: Colors.white.withValues(alpha: 0.14),
-        borderRadius: BorderRadius.circular(999),
-        border: Border.all(color: Colors.white.withValues(alpha: 0.22)),
-      ),
-      child: Text(
-        label,
-        style: const TextStyle(
-          color: Colors.white,
-          fontSize: 12,
-          fontWeight: FontWeight.w700,
+          ],
         ),
       ),
     );
@@ -577,28 +440,29 @@ class _AuthCard extends StatelessWidget {
     return Card(
       clipBehavior: Clip.antiAlias,
       shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(28),
+        borderRadius: BorderRadius.circular(AppRadii.xxl),
         side: BorderSide(color: scheme.outlineVariant),
       ),
       color: scheme.surfaceContainerLowest,
       child: Padding(
-        padding: const EdgeInsets.all(28),
+        padding: EdgeInsets.all(
+          MediaQuery.sizeOf(context).width < AppBreakpoints.mobile
+              ? AppSpacing.md
+              : AppSpacing.lg,
+        ),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Text(
               heading,
-              style: Theme.of(context).textTheme.headlineMedium?.copyWith(
-                fontWeight: FontWeight.w800,
-                letterSpacing: -0.4,
-              ),
+              style: Theme.of(context).textTheme.headlineMedium
+                  ?.copyWith(fontWeight: FontWeight.w800, letterSpacing: -0.4),
             ),
             const SizedBox(height: 6),
             Text(
               subtitle,
-              style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                color: scheme.onSurfaceVariant,
-              ),
+              style: Theme.of(context).textTheme.bodyMedium
+                  ?.copyWith(color: scheme.onSurfaceVariant),
             ),
             const SizedBox(height: 22),
             child,

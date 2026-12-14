@@ -3,8 +3,11 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:romdynamics_landing/api_service.dart';
 import 'package:romdynamics_landing/auth_controller.dart';
+import 'package:romdynamics_landing/home_page.dart';
+import 'package:romdynamics_landing/design_system.dart';
 import 'package:romdynamics_landing/course_detail_page.dart';
 import 'package:romdynamics_landing/models.dart';
+import 'package:romdynamics_landing/widgets.dart';
 import 'package:romdynamics_landing/sign_in_page.dart';
 import 'package:romdynamics_landing/sign_up_page.dart';
 
@@ -50,6 +53,57 @@ class _FakeAuthService extends AuthService {
   }
 }
 
+class _FakeCourseService extends CourseService {
+  _FakeCourseService(this.courses);
+
+  final List<Course> courses;
+
+  @override
+  Future<List<Course>> fetchCourses() async => courses;
+}
+
+List<Course> _catalogCourses() {
+  return [
+    Course(
+      slug: 'robotics-engineering',
+      title: 'Professional Robotic Engineering Diploma',
+      category: 'Robotics',
+      duration: '1 year',
+      summary: 'Build a foundation in robot software, embedded systems and autonomous navigation.',
+      availability: 'contact_to_confirm',
+      modules: const ['Linux', 'ROS 2', 'SLAM', 'Navigation 2'],
+      fees: const [
+        CourseFee(mode: 'In campus', amount: 800000, basis: 'month'),
+        CourseFee(mode: 'Online live', amount: 500000, basis: 'month'),
+      ],
+    ),
+    Course(
+      slug: 'robotics-developer',
+      title: 'Robotics Developer Class',
+      category: 'Robotics',
+      duration: '4 months',
+      summary: 'Learn the Linux, C++ and ROS 2 skills used to develop and simulate robots.',
+      availability: 'contact_to_confirm',
+      modules: const ['Linux Foundation', 'C++ Programming', 'ROS 2'],
+      fees: const [
+        CourseFee(mode: 'Online recording', amount: 350000, basis: 'module'),
+      ],
+    ),
+    Course(
+      slug: 'ai-crash-course',
+      title: 'AI Crash Course',
+      category: 'Artificial Intelligence',
+      duration: '3 months',
+      summary: 'Explore mathematical foundations, machine learning, neural networks and intelligent agents.',
+      availability: 'contact_to_confirm',
+      modules: const ['Machine Learning', 'Deep Learning', 'AI Agents'],
+      fees: const [
+        CourseFee(mode: 'Online recording', amount: 500000, basis: 'course'),
+      ],
+    ),
+  ];
+}
+
 void main() {
   test('Course model parses fees and module names', () {
     final course = Course.fromJson({
@@ -83,9 +137,7 @@ void main() {
       summary: 'A test course.',
       availability: 'contact_to_confirm',
       modules: const ['Module One', 'Module Two'],
-      fees: const [
-        CourseFee(mode: 'Online', amount: 100000, basis: 'month'),
-      ],
+      fees: const [CourseFee(mode: 'Online', amount: 100000, basis: 'month')],
     );
 
     await tester.pumpWidget(
@@ -103,7 +155,9 @@ void main() {
     expect(find.text('Module Two'), findsOneWidget);
   });
 
-  testWidgets('Sign-up shows validation errors for an empty form', (tester) async {
+  testWidgets('Sign-up shows validation errors for an empty form', (
+    tester,
+  ) async {
     await tester.pumpWidget(
       MaterialApp(
         home: AuthScope(
@@ -121,7 +175,9 @@ void main() {
     expect(find.text('Password is required.'), findsOneWidget);
   });
 
-  testWidgets('Sign-in submits credentials and reaches the home route', (tester) async {
+  testWidgets('Sign-in submits credentials and reaches the home route', (
+    tester,
+  ) async {
     SharedPreferences.setMockInitialValues({});
     final auth = AuthController(_FakeAuthService());
 
@@ -138,7 +194,10 @@ void main() {
       ),
     );
 
-    await tester.enterText(find.byType(TextFormField).at(0), 'test@example.com');
+    await tester.enterText(
+      find.byType(TextFormField).at(0),
+      'test@example.com',
+    );
     await tester.enterText(find.byType(TextFormField).at(1), 'password123');
     await tester.tap(find.widgetWithText(FilledButton, 'Sign in'));
     await tester.pumpAndSettle();
@@ -148,7 +207,9 @@ void main() {
     expect(find.text('Welcome back, Test User'), findsOneWidget);
   });
 
-  testWidgets('Sign-up submits the form and reaches the home route', (tester) async {
+  testWidgets('Sign-up submits the form and reaches the home route', (
+    tester,
+  ) async {
     SharedPreferences.setMockInitialValues({});
     final auth = AuthController(_FakeAuthService());
 
@@ -177,26 +238,33 @@ void main() {
     expect(find.text('Welcome, New Student'), findsOneWidget);
   });
 
-  for (final size in <Size>[const Size(390, 844), const Size(820, 1180), const Size(1440, 900)]) {
-    testWidgets('Sign-in layout adapts to phone, tablet and laptop (${size.width}px)', (tester) async {
-      tester.view.physicalSize = size;
-      tester.view.devicePixelRatio = 1.0;
-      addTearDown(tester.view.reset);
+  for (final size in <Size>[
+    const Size(390, 844),
+    const Size(820, 1180),
+    const Size(1440, 900),
+  ]) {
+    testWidgets(
+      'Sign-in layout adapts to phone, tablet and laptop (${size.width}px)',
+      (tester) async {
+        tester.view.physicalSize = size;
+        tester.view.devicePixelRatio = 1.0;
+        addTearDown(tester.view.reset);
 
-      await tester.pumpWidget(
-        MaterialApp(
-          home: AuthScope(
-            controller: AuthController(_FakeAuthService()),
-            child: const SignInPage(),
+        await tester.pumpWidget(
+          MaterialApp(
+            home: AuthScope(
+              controller: AuthController(_FakeAuthService()),
+              child: const SignInPage(),
+            ),
           ),
-        ),
-      );
-      await tester.pump();
+        );
+        await tester.pump();
 
-      expect(find.text('Sign in'), findsWidgets);
-      expect(find.text('Email'), findsOneWidget);
-      expect(find.text('Password'), findsOneWidget);
-    });
+        expect(find.text('Sign in'), findsWidgets);
+        expect(find.text('Email'), findsOneWidget);
+        expect(find.text('Password'), findsOneWidget);
+      },
+    );
   }
 
   testWidgets('Sign-up page adapts to phone width', (tester) async {
@@ -219,38 +287,255 @@ void main() {
     expect(find.text('Confirm password'), findsOneWidget);
   });
 
-  for (final size in <Size>[const Size(390, 844), const Size(820, 1180), const Size(1440, 900)]) {
-    testWidgets('Course detail layout adapts to phone, tablet and laptop (${size.width}px)', (tester) async {
-      tester.view.physicalSize = size;
-      tester.view.devicePixelRatio = 1.0;
-      addTearDown(tester.view.reset);
+  for (final size in <Size>[
+    const Size(390, 844),
+    const Size(820, 1180),
+    const Size(1440, 900),
+  ]) {
+    testWidgets(
+      'Course detail layout adapts to phone, tablet and laptop (${size.width}px)',
+      (tester) async {
+        tester.view.physicalSize = size;
+        tester.view.devicePixelRatio = 1.0;
+        addTearDown(tester.view.reset);
 
-      final course = Course(
-        slug: 'responsive-course',
-        title: 'Responsive Course',
-        category: 'Robotics',
-        duration: '1 month',
-        summary: 'A responsive layout test course.',
-        availability: 'contact_to_confirm',
-        modules: const ['Module One', 'Module Two'],
-        fees: const [
-          CourseFee(mode: 'Online', amount: 100000, basis: 'month'),
-        ],
-      );
+        final course = Course(
+          slug: 'responsive-course',
+          title: 'Responsive Course',
+          category: 'Robotics',
+          duration: '1 month',
+          summary: 'A responsive layout test course.',
+          availability: 'contact_to_confirm',
+          modules: const ['Module One', 'Module Two'],
+          fees: const [
+            CourseFee(mode: 'Online', amount: 100000, basis: 'month'),
+          ],
+        );
 
+        await tester.pumpWidget(
+          MaterialApp(
+            home: AuthScope(
+              controller: AuthController(_FakeAuthService()),
+              child: CourseDetailPage(course: course),
+            ),
+          ),
+        );
+        await tester.pump();
+
+        expect(find.text('Responsive Course'), findsOneWidget);
+        expect(find.text('Module One'), findsOneWidget);
+        expect(find.text('Online'), findsOneWidget);
+      },
+    );
+  }
+
+  testWidgets('CourseCover height follows available width', (tester) async {
+    final course = Course(
+      slug: 'cover-course',
+      title: 'Cover Course',
+      category: 'Robotics',
+      duration: '1 month',
+      summary: 'Cover test.',
+      availability: 'contact_to_confirm',
+      modules: const ['Module One'],
+      fees: const [],
+    );
+
+    for (final width in <double>[320, 400, 480]) {
       await tester.pumpWidget(
         MaterialApp(
-          home: AuthScope(
-            controller: AuthController(_FakeAuthService()),
-            child: CourseDetailPage(course: course),
+          home: Scaffold(
+            body: SizedBox(
+              width: width,
+              child: CourseCover(course: course),
+            ),
           ),
         ),
       );
       await tester.pump();
 
-      expect(find.text('Responsive Course'), findsOneWidget);
-      expect(find.text('Module One'), findsOneWidget);
-      expect(find.text('Online'), findsOneWidget);
-    });
+      final size = tester.getSize(find.byType(CourseCover));
+      expect(size.width, width);
+      expect(
+        size.height,
+        closeTo(width / (16 / 9), 0.1),
+        reason: 'cover should stay proportional to its width',
+      );
+    }
+  });
+
+  for (final size in <Size>[
+    const Size(390, 844),
+    const Size(820, 1180),
+    const Size(1440, 900),
+  ]) {
+    testWidgets(
+      'Catalogue grid adapts to phone, tablet and laptop (${size.width}px)',
+      (tester) async {
+        tester.view.physicalSize = size;
+        tester.view.devicePixelRatio = 1.0;
+        addTearDown(tester.view.reset);
+
+        await tester.pumpWidget(
+          AuthScope(
+            controller: AuthController(_FakeAuthService()),
+            child: MaterialApp(
+              home: HomePage(
+                coursesService: _FakeCourseService(_catalogCourses()),
+              ),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        expect(find.byType(AppBar), findsNothing);
+        expect(
+          find.text('Learn by building the machines of tomorrow.'),
+          findsOneWidget,
+        );
+        expect(
+          find.text('Professional Robotic Engineering Diploma'),
+          findsOneWidget,
+        );
+        expect(find.text('AI Crash Course'), findsOneWidget);
+        expect(tester.takeException(), isNull);
+      },
+    );
   }
+
+  Widget responsiveApp(Widget page, {double scale = 1}) => AuthScope(
+    controller: AuthController(_FakeAuthService()),
+    child: MaterialApp(
+      theme: AppTheme.light(),
+      builder: (context, child) => MediaQuery(
+        data: MediaQuery.of(context).copyWith(
+          textScaler: TextScaler.linear(scale),
+          disableAnimations: true,
+        ),
+        child: child!,
+      ),
+      home: page,
+    ),
+  );
+
+  const longCourse = Course(
+    slug: 'robotics-second-year',
+    title: 'Professional Robotic Engineering Diploma (Second Year)',
+    category: 'Artificial Intelligence',
+    duration: '1.5 months',
+    summary: 'Robotics and machine learning in real-world projects.',
+    availability: 'coming_soon',
+    modules: ['Real-time systems and embedded programming for robotics'],
+    fees: [
+      CourseFee(
+        mode: 'Online Recording (Google Classroom) Class',
+        amount: 1500000,
+        basis: 'course',
+      ),
+    ],
+  );
+
+  testWidgets(
+    'Resizing retains filters and uses one to four readable columns',
+    (tester) async {
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      final service = _FakeCourseService([..._catalogCourses(), longCourse]);
+      await tester.pumpWidget(responsiveApp(HomePage(coursesService: service)));
+      await tester.pumpAndSettle();
+      final covers = find.byType(CourseCover);
+      for (final (width, columns) in [
+        (320, 1),
+        (440, 1),
+        (640, 2),
+        (820, 2),
+        (1024, 3),
+        (1440, 4),
+        (2560, 4),
+      ]) {
+        tester.view.physicalSize = Size(width.toDouble(), 540);
+        await tester.pumpAndSettle();
+        final first = tester.getTopLeft(covers.first);
+        final last = tester.getTopRight(covers.at(columns - 1));
+        expect(last.dy, first.dy);
+        expect(width - last.dx, closeTo(first.dx, 1));
+        if (columns < 4) {
+          expect(
+            tester.getTopLeft(covers.at(columns)).dy,
+            greaterThan(first.dy),
+          );
+        }
+        expect(tester.takeException(), isNull);
+      }
+      final ai = find.widgetWithText(ChoiceChip, 'Artificial Intelligence');
+      await tester.ensureVisible(ai);
+      await tester.tap(ai);
+      await tester.pumpAndSettle();
+      expect(covers, findsNWidgets(2));
+      await tester.enterText(find.byType(TextField), 'agent');
+      await tester.pumpAndSettle();
+      expect(covers, findsOneWidget);
+      tester.view.physicalSize = const Size(390, 844);
+      await tester.pumpAndSettle();
+      expect(find.byType(DropdownButtonFormField<String>), findsOneWidget);
+      expect(covers, findsOneWidget);
+      final clear = find.byTooltip('Clear search');
+      await tester.ensureVisible(clear);
+      await tester.tap(clear);
+      await tester.pumpAndSettle();
+      expect(
+        tester.widget<TextField>(find.byType(TextField)).controller!.text,
+        isEmpty,
+      );
+      expect(covers, findsNWidgets(2));
+    },
+  );
+
+  testWidgets('Narrow layouts and double text size allow content to grow', (
+    tester,
+  ) async {
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    for (final size in [
+      const Size(320, 640),
+      const Size(932, 390),
+      const Size(1280, 480),
+    ]) {
+      tester.view.physicalSize = size;
+      for (final page in <Widget>[
+        HomePage(
+          coursesService: _FakeCourseService([
+            ..._catalogCourses(),
+            longCourse,
+          ]),
+        ),
+        const CourseDetailPage(course: longCourse),
+        const SignUpPage(),
+        const SignInPage(),
+      ]) {
+        await tester.pumpWidget(responsiveApp(page, scale: 2));
+        await tester.pumpAndSettle();
+        expect(
+          tester.takeException(),
+          isNull,
+          reason: '$size ${page.runtimeType}',
+        );
+      }
+    }
+  });
+
+  testWidgets('Short desktop sign-up form scrolls through validation errors', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(1280, 360);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    await tester.pumpWidget(responsiveApp(const SignUpPage()));
+    final submit = find.widgetWithText(FilledButton, 'Create account');
+    await tester.ensureVisible(submit);
+    await tester.tap(submit);
+    await tester.pumpAndSettle();
+    expect(find.text('Name is required.'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
 }

@@ -1,43 +1,47 @@
-/** Responsive landing shell: header, sidebar, catalogue, and account sections. */
+// Responsive landing page: hero, catalogue, and account sections.
 
 import 'package:flutter/material.dart';
 
 import 'api_service.dart';
 import 'auth_controller.dart';
 import 'course_detail_page.dart';
+import 'course_art.dart';
+import 'design_system.dart';
 import 'models.dart';
 import 'widgets.dart';
 
 class HomePage extends StatefulWidget {
-  const HomePage({super.key});
+  const HomePage({super.key, this.coursesService});
+
+  /// Injectable for widget tests; production uses the API-backed service.
+  final CourseService? coursesService;
 
   @override
   State<HomePage> createState() => _HomePageState();
 }
 
 class _HomePageState extends State<HomePage> {
-  final CourseService _coursesService = CourseService();
+  late final CourseService _coursesService;
   final ScrollController _scrollController = ScrollController();
   final List<Course> _courses = <Course>[];
   final GlobalKey _coursesKey = GlobalKey();
-  final GlobalKey _topKey = GlobalKey();
-  final GlobalKey _howKey = GlobalKey();
+  final _search = TextEditingController();
   final GlobalKey _accountKey = GlobalKey();
-  final GlobalKey _contactKey = GlobalKey();
 
   bool _loading = true;
   String? _error;
-  String _query = '';
   String _category = 'All';
 
   @override
   void initState() {
     super.initState();
+    _coursesService = widget.coursesService ?? CourseService();
     _loadCourses();
   }
 
   @override
   void dispose() {
+    _search.dispose();
     _scrollController.dispose();
     super.dispose();
   }
@@ -60,23 +64,23 @@ class _HomePageState extends State<HomePage> {
     } catch (error) {
       if (!mounted) return;
       setState(() {
-        _error = error is ApiException
-            ? error.message
-            : 'Unable to load courses. Please check your connection and try again.';
+        _error = error is ApiException ? error.message : 'Unable to load courses. Please check your connection and try again.';
         _loading = false;
       });
     }
   }
 
   List<String> get _categories {
-    final values = <String>{'All', ..._courses.map((course) => course.category)};
-    return values.toList()..sort();
+    final categories = _courses.map((course) => course.category).toSet()
+      ..remove('All');
+    return ['All', ...(categories.toList()..sort())];
   }
 
   List<Course> get _filteredCourses {
-    final query = _query.trim().toLowerCase();
+    final query = _search.text.trim().toLowerCase();
     return _courses.where((course) {
-      final matchesCategory = _category == 'All' || course.category == _category;
+      final matchesCategory =
+          _category == 'All' || course.category == _category;
       if (!matchesCategory) return false;
       if (query.isEmpty) return true;
       final haystack = [
@@ -92,7 +96,7 @@ class _HomePageState extends State<HomePage> {
 
   void _clearFilters() {
     setState(() {
-      _query = '';
+      _search.clear();
       _category = 'All';
     });
   }
@@ -102,114 +106,63 @@ class _HomePageState extends State<HomePage> {
     if (context == null) return;
     Scrollable.ensureVisible(
       context,
-      duration: const Duration(milliseconds: 550),
+      duration: AppMotion.duration(context, 380),
       curve: Curves.easeOutCubic,
     );
-  }
-
-
-
-  VoidCallback _navigationCallback(GlobalKey key, {bool popFirst = false}) {
-    return () {
-      if (popFirst) {
-        final navigator = Navigator.of(context);
-        if (navigator.canPop()) navigator.pop();
-      }
-      WidgetsBinding.instance.addPostFrameCallback((_) => _scrollTo(key));
-    };
   }
 
   @override
   Widget build(BuildContext context) {
     final auth = AuthScope.of(context);
     if (auth.restoring) {
-      return const Scaffold(
-        body: Center(
-          child: CircularProgressIndicator(),
-        ),
-      );
+      return const Scaffold(body: Center(child: CircularProgressIndicator()));
     }
 
-    final wide = MediaQuery.sizeOf(context).width >= 1000;
     return Scaffold(
-      drawer: wide
-          ? null
-          : _MobileDrawer(
-              auth: auth,
-              onHome: _navigationCallback(_topKey, popFirst: true),
-              onCourses: _navigationCallback(_coursesKey, popFirst: true),
-              onLearning: _navigationCallback(_howKey, popFirst: true),
-              onWallet: _navigationCallback(_accountKey, popFirst: true),
-              onSupport: _navigationCallback(_contactKey, popFirst: true),
-              onSignIn: () => Navigator.of(context).pushNamed('/sign-in'),
-              onSignUp: () => Navigator.of(context).pushNamed('/sign-up'),
-              onSignOut: () => auth.signOut(),
-            ),
-      appBar: _PrimaryHeader(
-        auth: auth,
-        showMenu: !wide,
-        onSignIn: () => Navigator.of(context).pushNamed('/sign-in'),
-        onSignUp: () => Navigator.of(context).pushNamed('/sign-up'),
-        onSignOut: () => auth.signOut(),
-      ),
-      body: LayoutBuilder(
-        builder: (context, constraints) {
-          if (wide) {
-            return Row(
-              children: [
-                _Sidebar(
-                  width: 276,
-                  auth: auth,
-                  onHome: _navigationCallback(_topKey),
-                  onCourses: _navigationCallback(_coursesKey),
-                  onLearning: _navigationCallback(_howKey),
-                  onWallet: _navigationCallback(_accountKey),
-                  onSupport: _navigationCallback(_contactKey),
-                  onSignIn: () => Navigator.of(context).pushNamed('/sign-in'),
-                  onSignUp: () => Navigator.of(context).pushNamed('/sign-up'),
-                  onSignOut: () => auth.signOut(),
-                ),
-                const VerticalDivider(width: 1),
-                Expanded(child: _pageContent(constraints.maxWidth - 277)),
-              ],
-            );
-          }
-          return _pageContent(constraints.maxWidth);
-        },
-      ),
-    );
-  }
-
-  Widget _pageContent(double maxWidth) {
-    return SingleChildScrollView(
-      controller: _scrollController,
-      child: ConstrainedBox(
-        constraints: const BoxConstraints(maxWidth: 1440),
-        child: Padding(
-          padding: EdgeInsets.symmetric(
-            horizontal: maxWidth > 900 ? 36 : 20,
-            vertical: 24,
-          ),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              KeyedSubtree(
-                key: const ValueKey('top'),
-                child: _Hero(
-                  onExplore: () => _scrollTo(_coursesKey),
-                  onSignUp: () => Navigator.of(context).pushNamed('/sign-up'),
-                ),
+      body: SafeArea(
+        child: SingleChildScrollView(
+          controller: _scrollController,
+          child: Center(
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(
+                maxWidth: AppBreakpoints.contentMaxWidth,
               ),
-              const SizedBox(height: 40),
-              KeyedSubtree(key: _coursesKey, child: _coursesSection()),
-              const SizedBox(height: 48),
-              KeyedSubtree(key: _howKey, child: _howItWorks()),
-              const SizedBox(height: 48),
-              KeyedSubtree(key: _accountKey, child: _accountSection()),
-              const SizedBox(height: 48),
-              KeyedSubtree(key: _contactKey, child: _contactFooter()),
-              const SizedBox(height: 24),
-            ],
+              child: LayoutBuilder(
+                builder: (context, constraints) {
+                  final inset = AppBreakpoints.gutter(constraints.maxWidth);
+                  final gap = SizedBox(
+                    height: constraints.maxWidth < AppBreakpoints.mobile
+                        ? AppSpacing.lg
+                        : AppSpacing.xl,
+                  );
+                  return Padding(
+                    padding: EdgeInsets.symmetric(horizontal: inset),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        _BrandRow(onAccount: () => _scrollTo(_accountKey)),
+                        _Hero(onExplore: () => _scrollTo(_coursesKey)),
+                        gap,
+                        KeyedSubtree(
+                          key: _coursesKey,
+                          child: _coursesSection(),
+                        ),
+                        gap,
+                        _howItWorks(),
+                        gap,
+                        KeyedSubtree(
+                          key: _accountKey,
+                          child: _accountSection(),
+                        ),
+                        gap,
+                        _contactFooter(),
+                        gap,
+                      ],
+                    ),
+                  );
+                },
+              ),
+            ),
           ),
         ),
       ),
@@ -218,53 +171,140 @@ class _HomePageState extends State<HomePage> {
 
   Widget _coursesSection() {
     final visible = _filteredCourses;
-
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
+    final categories = _categories;
+    final theme = Theme.of(context);
+    final search = TextField(
+      controller: _search,
+      onChanged: (_) => setState(() {}),
+      textInputAction: TextInputAction.search,
+      decoration: InputDecoration(
+        hintText: 'Search courses',
+        prefixIcon: const Icon(Icons.search_rounded),
+        suffixIcon: _search.text.isEmpty
+            ? null
+            : IconButton(
+                tooltip: 'Clear search',
+                onPressed: () => setState(_search.clear),
+                icon: const Icon(Icons.clear),
+              ),
+      ),
+    );
+    final heading = Wrap(
+      crossAxisAlignment: WrapCrossAlignment.center,
+      spacing: 12,
       children: [
-        SectionHeader(
-          eyebrow: 'Course catalogue',
-          title: 'Explore courses',
-          subtitle: 'Choose a pathway, compare formats, and see exactly what you will learn.',
-        ),
-        const SizedBox(height: 16),
-        ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 420),
-          child: TextField(
-            onChanged: (value) => setState(() => _query = value),
-            textInputAction: TextInputAction.search,
-            decoration: InputDecoration(
-              hintText: 'Search courses, modules, or skills',
-              prefixIcon: const Icon(Icons.search_outlined),
-              suffixIcon: _query.isEmpty
-                  ? null
-                  : IconButton(
-                      tooltip: 'Clear search',
-                      onPressed: () => setState(() => _query = ''),
-                      icon: const Icon(Icons.clear),
-                    ),
-            ),
+        Text(
+          'Course catalogue',
+          style: theme.textTheme.headlineSmall?.copyWith(
+            fontWeight: FontWeight.w700,
           ),
         ),
-        const SizedBox(height: 16),
-        Wrap(
-          spacing: 8,
-          runSpacing: 8,
-          children: [
-            for (final category in _categories)
-              FilterChip(
-                label: Text(category == 'All' ? 'All courses' : category),
-                selected: _category == category,
-                onSelected: (selected) => setState(() {
-                  _category = selected ? category : 'All';
-                  if (_category == 'All') {
-                    // Keep All selected; categories are exclusive by design.
-                  }
-                }),
+        if (!_loading && _error == null)
+          Semantics(
+            liveRegion: true,
+            label: '${visible.length} courses',
+            excludeSemantics: true,
+            child: Chip(
+              backgroundColor: theme.colorScheme.primaryContainer,
+              side: BorderSide.none,
+              label: Text(
+                '${visible.length}',
+                style: TextStyle(color: theme.colorScheme.primary),
               ),
-          ],
+            ),
+          ),
+      ],
+    );
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        LayoutBuilder(
+          builder: (context, constraints) {
+            final width =
+                constraints.maxWidth / AppBreakpoints.readingScale(context);
+            if (width < AppBreakpoints.mobile) {
+              return Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [heading, const SizedBox(height: 12), search],
+              );
+            }
+            return Row(
+              children: [
+                Expanded(child: heading),
+                Flexible(
+                  child: Align(
+                    alignment: Alignment.centerRight,
+                    child: ConstrainedBox(
+                      constraints: const BoxConstraints(maxWidth: 380),
+                      child: search,
+                    ),
+                  ),
+                ),
+              ],
+            );
+          },
         ),
-        const SizedBox(height: 22),
+        if (categories.length > 1) ...[
+          const SizedBox(height: 12),
+          LayoutBuilder(
+            builder: (context, constraints) {
+              final compact =
+                  constraints.maxWidth / AppBreakpoints.readingScale(context) <
+                  AppBreakpoints.mobile;
+              String label(String item) => item == 'All' ? 'All courses' : item;
+              if (compact) {
+                return DropdownButtonFormField<String>(
+                  key: ValueKey(_category),
+                  initialValue: _category,
+                  isExpanded: true,
+                  decoration: const InputDecoration(
+                    prefixIcon: Icon(Icons.tune_rounded),
+                  ),
+                  items: [
+                    for (final item in categories)
+                      DropdownMenuItem(
+                        value: item,
+                        child: Text(
+                          label(item),
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                      ),
+                  ],
+                  onChanged: (item) =>
+                      setState(() => _category = item ?? 'All'),
+                );
+              }
+              return Wrap(
+                spacing: AppSpacing.sm,
+                runSpacing: AppSpacing.xs,
+                children: [
+                  for (final item in categories)
+                    ChoiceChip(
+                      label: Text(label(item)),
+                      labelPadding: const EdgeInsets.symmetric(horizontal: 4),
+                      selected: _category == item,
+                      selectedColor: theme.colorScheme.primary,
+                      labelStyle: TextStyle(
+                        color: _category == item
+                            ? theme.colorScheme.onPrimary
+                            : theme.colorScheme.onSurfaceVariant,
+                      ),
+                      shape: const StadiumBorder(),
+                      side: BorderSide(
+                        color: _category == item
+                            ? theme.colorScheme.primary
+                            : theme.colorScheme.outlineVariant,
+                      ),
+                      showCheckmark: false,
+                      onSelected: (_) => setState(() => _category = item),
+                    ),
+                ],
+              );
+            },
+          ),
+        ],
+        const SizedBox(height: AppSpacing.md),
         if (_loading)
           const LoadingState()
         else if (_error != null)
@@ -290,27 +330,16 @@ class _HomePageState extends State<HomePage> {
             ),
           )
         else
-          LayoutBuilder(
-            builder: (context, constraints) {
-              final crossAxisCount = constraints.maxWidth >= 1180
-                  ? 3
-                  : constraints.maxWidth >= 760
-                      ? 2
-                      : 1;
-              return GridView.builder(
-                shrinkWrap: true,
-                physics: const NeverScrollableScrollPhysics(),
-                padding: EdgeInsets.zero,
-                gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
-                  crossAxisCount: crossAxisCount,
-                  mainAxisSpacing: 20,
-                  crossAxisSpacing: 20,
-                  mainAxisExtent: 486,
-                ),
-                itemCount: visible.length,
-                itemBuilder: (context, index) => _CourseCard(course: visible[index]),
-              );
-            },
+          TweenAnimationBuilder<double>(
+            key: ValueKey(_category),
+            tween: Tween(begin: 0, end: 1),
+            duration: AppMotion.duration(context, 240),
+            curve: Curves.easeOutCubic,
+            builder: (context, progress, child) => Transform.translate(
+              offset: Offset(0, 8 * (1 - progress)),
+              child: child,
+            ),
+            child: _CourseGrid(courses: visible),
           ),
       ],
     );
@@ -335,19 +364,20 @@ class _HomePageState extends State<HomePage> {
         number: '03',
         icon: Icons.rocket_launch_outlined,
         title: 'Apply',
-        description: 'Use what you built in real robotics, AI, or embedded work.',
+        description:
+            'Use what you built in real robotics, AI, or embedded work.',
       ),
     ];
 
     return Container(
-      padding: const EdgeInsets.all(28),
+      padding: const EdgeInsets.all(AppSpacing.lg),
       decoration: BoxDecoration(
         gradient: LinearGradient(
           colors: [scheme.primary, scheme.secondary],
           begin: Alignment.topLeft,
           end: Alignment.bottomRight,
         ),
-        borderRadius: BorderRadius.circular(32),
+        borderRadius: BorderRadius.circular(AppRadii.lg),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -371,10 +401,11 @@ class _HomePageState extends State<HomePage> {
                     const SizedBox(height: 6),
                     Text(
                       'From fundamentals to a working system.',
-                      style: Theme.of(context).textTheme.headlineMedium?.copyWith(
-                        color: scheme.onPrimary,
-                        fontWeight: FontWeight.w700,
-                      ),
+                      style: Theme.of(context).textTheme.headlineMedium
+                          ?.copyWith(
+                            color: scheme.onPrimary,
+                            fontWeight: FontWeight.w700,
+                          ),
                     ),
                   ],
                 ),
@@ -390,7 +421,8 @@ class _HomePageState extends State<HomePage> {
           const SizedBox(height: 26),
           LayoutBuilder(
             builder: (context, constraints) {
-              if (constraints.maxWidth >= 760) {
+              if (constraints.maxWidth / AppBreakpoints.readingScale(context) >=
+                  AppBreakpoints.tablet) {
                 return Row(
                   children: [
                     for (var i = 0; i < steps.length; i++) ...[
@@ -418,295 +450,82 @@ class _HomePageState extends State<HomePage> {
   Widget _accountSection() {
     final auth = AuthScope.of(context);
     final scheme = Theme.of(context).colorScheme;
-    final left = Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Text(
-          'STUDENT PORTAL',
-          style: TextStyle(
-            color: scheme.primary,
-            fontSize: 11,
-            fontWeight: FontWeight.w800,
-            letterSpacing: 1.6,
-          ),
-        ),
-        const SizedBox(height: 6),
-        Text(
-          'Your learning, your progress.',
-          style: Theme.of(context).textTheme.headlineMedium,
-        ),
-        const SizedBox(height: 8),
-        Text(
-          'Sign in to save your learning and see your wallet and course progress in one place.',
-          style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-            color: scheme.onSurfaceVariant,
-          ),
-        ),
-        if (!auth.isAuthenticated) ...[
-          const SizedBox(height: 22),
-          Wrap(
-            spacing: 12,
-            runSpacing: 12,
-            children: [
-              FilledButton(
-                onPressed: () => Navigator.of(context).pushNamed('/sign-in'),
-                child: const Text('Sign in'),
-              ),
-              OutlinedButton(
-                onPressed: () => Navigator.of(context).pushNamed('/sign-up'),
-                child: const Text('Create account'),
-              ),
-            ],
-          ),
-        ],
-      ],
-    );
-
-    final card = Card(
-      clipBehavior: Clip.antiAlias,
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(24),
-        side: BorderSide(color: scheme.outlineVariant),
-      ),
-      color: scheme.surfaceContainerLowest,
-      child: Padding(
-        padding: const EdgeInsets.all(22),
-        child: auth.isAuthenticated && auth.user != null
-            ? Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Row(
-                    children: [
-                      Avatar(user: auth.user!, size: 54),
-                      const SizedBox(width: 14),
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(
-                              'Welcome back',
-                              style: TextStyle(
-                                color: scheme.primary,
-                                fontWeight: FontWeight.w700,
-                              ),
-                            ),
-                            const SizedBox(height: 2),
-                            Text(
-                              auth.user!.fullName,
-                              style: Theme.of(context).textTheme.titleMedium,
-                            ),
-                            Text(
-                              auth.user!.email,
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                                color: scheme.onSurfaceVariant,
-                              ),
-                            ),
-                          ],
-                        ),
+    final user = auth.user;
+    return _Section(
+      eyebrow: 'Student portal',
+      title: user == null
+          ? 'Your learning, your progress.'
+          : 'Welcome back, ${user.fullName}',
+      subtitle: user == null
+          ? 'Sign in to see your wallet and course progress.'
+          : 'Your wallet and course progress appear here after enrollment.',
+      child: user == null
+          ? Wrap(
+              spacing: AppSpacing.sm,
+              runSpacing: AppSpacing.sm,
+              children: [
+                FilledButton(
+                  onPressed: () => Navigator.pushNamed(context, '/sign-in'),
+                  child: const Text('Sign in'),
+                ),
+                OutlinedButton(
+                  onPressed: () => Navigator.pushNamed(context, '/sign-up'),
+                  child: const Text('Create account'),
+                ),
+              ],
+            )
+          : Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  children: [
+                    Avatar(user: user),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: Text(
+                        user.email,
+                        style: TextStyle(color: scheme.onSurfaceVariant),
                       ),
-                    ],
-                  ),
-                  const SizedBox(height: 16),
-                  Text(
-                    'Your wallet and course progress appear here after enrollment.',
-                    style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                      color: scheme.onSurfaceVariant,
                     ),
-                  ),
-                  const SizedBox(height: 16),
-                  Align(
-                    alignment: Alignment.centerRight,
-                    child: TextButton.icon(
-                      onPressed: () => auth.signOut(),
-                      icon: const Icon(Icons.logout_rounded),
-                      label: const Text('Sign out'),
-                    ),
-                  ),
-                ],
-              )
-            : Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Icon(
-                    Icons.lock_outline,
-                    color: scheme.primary,
-                    size: 30,
-                  ),
-                  const SizedBox(height: 12),
-                  Text(
-                    'Sign in to your account',
-                    style: Theme.of(context).textTheme.titleMedium,
-                  ),
-                  const SizedBox(height: 6),
-                  Text(
-                    'Create a free account to explore the catalogue and keep your learning.',
-                    style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                      color: scheme.onSurfaceVariant,
-                    ),
-                  ),
-                  const SizedBox(height: 18),
-                  Row(
-                    children: [
-                      FilledButton(
-                        onPressed: () => Navigator.of(context).pushNamed('/sign-in'),
-                        child: const Text('Sign in'),
-                      ),
-                      const SizedBox(width: 10),
-                      OutlinedButton(
-                        onPressed: () => Navigator.of(context).pushNamed('/sign-up'),
-                        child: const Text('Sign up'),
-                      ),
-                    ],
-                  ),
-                ],
-              ),
-      ),
-    );
-
-    return LayoutBuilder(
-      builder: (context, constraints) {
-        if (constraints.maxWidth < 820) {
-          return Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              left,
-              const SizedBox(height: 22),
-              card,
-            ],
-          );
-        }
-        return Row(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Expanded(flex: 5, child: left),
-            const SizedBox(width: 28),
-            Expanded(flex: 4, child: card),
-          ],
-        );
-      },
+                  ],
+                ),
+                TextButton.icon(
+                  onPressed: auth.signOut,
+                  icon: const Icon(Icons.logout_rounded),
+                  label: const Text('Sign out'),
+                ),
+              ],
+            ),
     );
   }
 
   Widget _contactFooter() {
     final scheme = Theme.of(context).colorScheme;
-    final card = Container(
-      padding: const EdgeInsets.all(28),
-      decoration: BoxDecoration(
-        color: scheme.surfaceContainerLow,
-        borderRadius: BorderRadius.circular(28),
-        border: Border.all(color: scheme.outlineVariant),
-      ),
-      child: LayoutBuilder(
-        builder: (context, constraints) {
-          if (constraints.maxWidth < 820) {
-            return Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  'CONTACT',
-                  style: TextStyle(
-                    color: scheme.primary,
-                    fontSize: 11,
-                    fontWeight: FontWeight.w800,
-                    letterSpacing: 1.6,
-                  ),
-                ),
-                const SizedBox(height: 6),
-                Text(
-                  'Questions before you enroll?',
-                  style: Theme.of(context).textTheme.headlineSmall,
-                ),
-                const SizedBox(height: 8),
-                Text(
-                  'Reach the ROM Dynamics team for course formats, schedules, and enrollment support.',
-                  style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                    color: scheme.onSurfaceVariant,
-                  ),
-                ),
-                const SizedBox(height: 20),
-                _ContactLine(
-                  icon: Icons.email_outlined,
-                  label: 'Email',
-                  value: 'learn@romdynamics.com',
-                ),
-                const SizedBox(height: 10),
-                _ContactLine(
-                  icon: Icons.phone_outlined,
-                  label: 'Phone',
-                  value: '09 2500 7400 8',
-                ),
-                const SizedBox(height: 10),
-                _ContactLine(
-                  icon: Icons.videocam_outlined,
-                  label: 'Viber',
-                  value: '09 2500 7400 8',
-                ),
-              ],
-            );
-          }
-          return Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Expanded(
-                flex: 5,
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      'CONTACT',
-                      style: TextStyle(
-                        color: scheme.primary,
-                        fontSize: 11,
-                        fontWeight: FontWeight.w800,
-                        letterSpacing: 1.6,
-                      ),
-                    ),
-                    const SizedBox(height: 6),
-                    Text(
-                      'Questions before you enroll?',
-                      style: Theme.of(context).textTheme.headlineSmall,
-                    ),
-                    const SizedBox(height: 8),
-                    Text(
-                      'Reach the ROM Dynamics team for course formats, schedules, and enrollment support.',
-                      style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                        color: scheme.onSurfaceVariant,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-              const SizedBox(width: 28),
-              Expanded(
-                flex: 4,
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.end,
-                  children: [
-                    _ContactLine(
-                      icon: Icons.email_outlined,
-                      label: 'Email',
-                      value: 'learn@romdynamics.com',
-                    ),
-                    const SizedBox(height: 10),
-                    _ContactLine(
-                      icon: Icons.phone_outlined,
-                      label: 'Phone',
-                      value: '09 2500 7400 8',
-                    ),
-                    const SizedBox(height: 10),
-                    _ContactLine(
-                      icon: Icons.videocam_outlined,
-                      label: 'Viber',
-                      value: '09 2500 7400 8',
-                    ),
-                  ],
-                ),
-              ),
-            ],
-          );
-        },
+    final card = _Section(
+      color: scheme.surfaceContainerLow,
+      eyebrow: 'Contact',
+      title: 'Questions before you enroll?',
+      subtitle: 'Reach the ROM Dynamics team for course formats, schedules and enrollment support.',
+      child: const Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        spacing: 10,
+        children: [
+          _ContactLine(
+            icon: Icons.email_outlined,
+            label: 'Email',
+            value: 'learn@romdynamics.com',
+          ),
+          _ContactLine(
+            icon: Icons.phone_outlined,
+            label: 'Phone',
+            value: '09 2500 7400 8',
+          ),
+          _ContactLine(
+            icon: Icons.videocam_outlined,
+            label: 'Viber',
+            value: '09 2500 7400 8',
+          ),
+        ],
       ),
     );
 
@@ -722,645 +541,27 @@ class _HomePageState extends State<HomePage> {
           children: [
             Text(
               '© 2026 ROM Dynamics. All rights reserved.',
-              style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                color: scheme.onSurfaceVariant,
-              ),
+              style: Theme.of(context).textTheme.bodySmall
+                  ?.copyWith(color: scheme.onSurfaceVariant),
             ),
-            const Wrap(
-              spacing: 16,
+            Wrap(
               children: [
-                Text('Courses'),
-                Text('Sign in'),
-                Text('Create account'),
-              ],
-            ),
-          ],
-        ),
-      ],
-    );
-  }
-}
-
-class _PrimaryHeader extends StatelessWidget implements PreferredSizeWidget {
-  const _PrimaryHeader({
-    required this.auth,
-    required this.showMenu,
-    required this.onSignIn,
-    required this.onSignUp,
-    required this.onSignOut,
-  });
-
-  final AuthController auth;
-  final bool showMenu;
-  final VoidCallback onSignIn;
-  final VoidCallback onSignUp;
-  final VoidCallback onSignOut;
-
-  @override
-  Size get preferredSize => const Size.fromHeight(74);
-
-  @override
-  Widget build(BuildContext context) {
-    final width = MediaQuery.sizeOf(context).width;
-    final signedIn = auth.isAuthenticated;
-    return AppBar(
-      leading: showMenu
-          ? IconButton(
-              tooltip: 'Open menu',
-              onPressed: () => Scaffold.of(context).openDrawer(),
-              icon: const Icon(Icons.menu_rounded),
-            )
-          : null,
-      title: Row(
-        children: [
-          const BrandMark(size: 38),
-          const SizedBox(width: 10),
-          const Wordmark(),
-        ],
-      ),
-      actions: [
-        if (signedIn && auth.user != null) ...[
-          Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 6),
-            child: Avatar(user: auth.user!, size: 38),
-          ),
-          IconButton(
-            tooltip: 'Sign out',
-            onPressed: onSignOut,
-            icon: const Icon(Icons.logout_rounded),
-          ),
-        ] else ...[
-          TextButton(
-            onPressed: onSignIn,
-            child: const Text('Sign in'),
-          ),
-          if (width >= 430)
-            FilledButton(
-              onPressed: onSignUp,
-              style: FilledButton.styleFrom(
-                padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 11),
-              ),
-              child: const Text('Create account'),
-            ),
-        ],
-        const SizedBox(width: 4),
-      ],
-    );
-  }
-}
-
-class _Sidebar extends StatelessWidget {
-  const _Sidebar({
-    required this.width,
-    required this.auth,
-    required this.onHome,
-    required this.onCourses,
-    required this.onLearning,
-    required this.onWallet,
-    required this.onSupport,
-    required this.onSignIn,
-    required this.onSignUp,
-    required this.onSignOut,
-  });
-
-  final double width;
-  final AuthController auth;
-  final VoidCallback onHome;
-  final VoidCallback onCourses;
-  final VoidCallback onLearning;
-  final VoidCallback onWallet;
-  final VoidCallback onSupport;
-  final VoidCallback onSignIn;
-  final VoidCallback onSignUp;
-  final VoidCallback onSignOut;
-
-  @override
-  Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
-    return Container(
-      width: width,
-      color: scheme.surfaceContainerLowest,
-      child: SafeArea(
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Padding(
-              padding: const EdgeInsets.all(22),
-              child: Row(
-                children: [
-                  const BrandMark(size: 40),
-                  const SizedBox(width: 10),
-                  const Wordmark(),
-                ],
-              ),
-            ),
-            const SizedBox(height: 12),
-            Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 18),
-              child: Text(
-                'STUDENT PORTAL',
-                style: TextStyle(
-                  color: scheme.onSurfaceVariant,
-                  fontSize: 10,
-                  fontWeight: FontWeight.w800,
-                  letterSpacing: 1.5,
+                TextButton(
+                  onPressed: () => _scrollTo(_coursesKey),
+                  child: const Text('Courses'),
                 ),
-              ),
-            ),
-            const SizedBox(height: 6),
-            _NavItem(
-              icon: Icons.dashboard_outlined,
-              label: 'Dashboard',
-              selected: true,
-              onTap: () => onHome,
-            ),
-            _NavItem(
-              icon: Icons.book_online_outlined,
-              label: 'Courses',
-              onTap: () => onCourses,
-            ),
-            _NavItem(
-              icon: Icons.handyman_outlined,
-              label: 'Learning path',
-              onTap: () => onLearning,
-            ),
-            _NavItem(
-              icon: Icons.account_balance_wallet_outlined,
-              label: 'Wallet',
-              onTap: () => onWallet,
-            ),
-            _NavItem(
-              icon: Icons.support_agent_outlined,
-              label: 'Support',
-              onTap: () => onSupport,
-            ),
-            const Spacer(),
-            Padding(
-              padding: const EdgeInsets.fromLTRB(18, 8, 18, 12),
-              child: Container(
-                width: double.infinity,
-                padding: const EdgeInsets.all(16),
-                decoration: BoxDecoration(
-                  color: scheme.primaryContainer.withValues(alpha: 0.55),
-                  borderRadius: BorderRadius.circular(20),
-                  border: Border.all(color: scheme.primary.withValues(alpha: 0.18)),
-                ),
-                child: auth.isAuthenticated && auth.user != null
-                    ? Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Row(
-                            children: [
-                              Avatar(user: auth.user!, size: 38),
-                              const SizedBox(width: 10),
-                              Expanded(
-                                child: Text(
-                                  auth.user!.fullName,
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
-                                  style: Theme.of(context)
-                                      .textTheme
-                                      .titleSmall
-                                      ?.copyWith(fontWeight: FontWeight.w700),
-                                ),
-                              ),
-                            ],
-                          ),
-                          const SizedBox(height: 6),
-                          Text(
-                            auth.user!.email,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: Theme.of(context)
-                                .textTheme
-                                .bodySmall
-                                ?.copyWith(color: scheme.onSurfaceVariant),
-                          ),
-                          const SizedBox(height: 8),
-                          TextButton.icon(
-                            onPressed: () => onSignOut,
-                            icon: const Icon(Icons.logout_rounded, size: 18),
-                            label: const Text('Sign out'),
-                          ),
-                        ],
-                      )
-                    : Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            'Student portal',
-                            style: Theme.of(context)
-                                .textTheme
-                                .titleSmall
-                                ?.copyWith(fontWeight: FontWeight.w700),
-                          ),
-                          const SizedBox(height: 4),
-                          Text(
-                            'Sign in to see your wallet and saved courses.',
-                            style: Theme.of(context)
-                                .textTheme
-                                .bodySmall
-                                ?.copyWith(color: scheme.onSurfaceVariant),
-                          ),
-                          const SizedBox(height: 10),
-                          Row(
-                            children: [
-                              FilledButton(
-                                onPressed: onSignIn,
-                                style: FilledButton.styleFrom(
-                                  padding: const EdgeInsets.symmetric(
-                                    horizontal: 14,
-                                    vertical: 9,
-                                  ),
-                                ),
-                                child: const Text('Sign in'),
-                              ),
-                              const SizedBox(width: 8),
-                              OutlinedButton(
-                                onPressed: onSignUp,
-                                style: OutlinedButton.styleFrom(
-                                  padding: const EdgeInsets.symmetric(
-                                    horizontal: 14,
-                                    vertical: 9,
-                                  ),
-                                ),
-                                child: const Text('Sign up'),
-                              ),
-                            ],
-                          ),
-                        ],
-                      ),
-              ),
-            ),
-            const Padding(
-              padding: EdgeInsets.fromLTRB(24, 8, 24, 22),
-              child: Text(
-                'Need help? Email learn@romdynamics.com',
-                style: TextStyle(fontSize: 12),
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-}
-
-class _MobileDrawer extends StatelessWidget {
-  const _MobileDrawer({
-    required this.auth,
-    required this.onHome,
-    required this.onCourses,
-    required this.onLearning,
-    required this.onWallet,
-    required this.onSupport,
-    required this.onSignIn,
-    required this.onSignUp,
-    required this.onSignOut,
-  });
-
-  final AuthController auth;
-  final VoidCallback onHome;
-  final VoidCallback onCourses;
-  final VoidCallback onLearning;
-  final VoidCallback onWallet;
-  final VoidCallback onSupport;
-  final VoidCallback onSignIn;
-  final VoidCallback onSignUp;
-  final VoidCallback onSignOut;
-
-  void _closeAndRun(BuildContext context, VoidCallback action) {
-    Scaffold.of(context).closeDrawer();
-    WidgetsBinding.instance.addPostFrameCallback((_) => action());
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
-    return Drawer(
-      child: SafeArea(
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Padding(
-              padding: const EdgeInsets.all(16),
-              child: Row(
-                children: [
-                  const BrandMark(size: 38),
-                  const SizedBox(width: 10),
-                  const Wordmark(),
-                  const Spacer(),
-                  IconButton(
-                    tooltip: 'Close menu',
-                    onPressed: () => _closeAndRun(context, () {}),
-                    icon: const Icon(Icons.close_rounded),
+                if (!AuthScope.of(context).isAuthenticated) ...[
+                  TextButton(
+                    onPressed: () => Navigator.pushNamed(context, '/sign-in'),
+                    child: const Text('Sign in'),
+                  ),
+                  TextButton(
+                    onPressed: () => Navigator.pushNamed(context, '/sign-up'),
+                    child: const Text('Create account'),
                   ),
                 ],
-              ),
-            ),
-            const SizedBox(height: 8),
-            _NavItem(
-              icon: Icons.dashboard_outlined,
-              label: 'Dashboard',
-              selected: true,
-              onTap: () => _closeAndRun(context, onHome),
-            ),
-            _NavItem(
-              icon: Icons.book_online_outlined,
-              label: 'Courses',
-              onTap: () => _closeAndRun(context, onCourses),
-            ),
-            _NavItem(
-              icon: Icons.handyman_outlined,
-              label: 'Learning path',
-              onTap: () => _closeAndRun(context, onLearning),
-            ),
-            _NavItem(
-              icon: Icons.account_balance_wallet_outlined,
-              label: 'Wallet',
-              onTap: () => _closeAndRun(context, onWallet),
-            ),
-            _NavItem(
-              icon: Icons.support_agent_outlined,
-              label: 'Support',
-              onTap: () => _closeAndRun(context, onSupport),
-            ),
-            const Spacer(),
-            Padding(
-              padding: const EdgeInsets.all(16),
-              child: Container(
-                width: double.infinity,
-                padding: const EdgeInsets.all(16),
-                decoration: BoxDecoration(
-                  color: scheme.primaryContainer.withValues(alpha: 0.55),
-                  borderRadius: BorderRadius.circular(20),
-                ),
-                child: auth.isAuthenticated && auth.user != null
-                    ? Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Row(
-                            children: [
-                              Avatar(user: auth.user!, size: 40),
-                              const SizedBox(width: 10),
-                              Expanded(
-                                child: Text(
-                                  auth.user!.fullName,
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
-                                  style: Theme.of(context)
-                                      .textTheme
-                                      .titleSmall
-                                      ?.copyWith(fontWeight: FontWeight.w700),
-                                ),
-                              ),
-                            ],
-                          ),
-                          const SizedBox(height: 4),
-                          Text(
-                            auth.user!.email,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: Theme.of(context)
-                                .textTheme
-                                .bodySmall
-                                ?.copyWith(color: scheme.onSurfaceVariant),
-                          ),
-                          const SizedBox(height: 6),
-                          TextButton.icon(
-                            onPressed: () => _closeAndRun(context, onSignOut),
-                            icon: const Icon(Icons.logout_rounded, size: 18),
-                            label: const Text('Sign out'),
-                          ),
-                        ],
-                      )
-                    : Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            'Sign in to your student portal',
-                            style: Theme.of(context)
-                                .textTheme
-                                .titleSmall
-                                ?.copyWith(fontWeight: FontWeight.w700),
-                          ),
-                          const SizedBox(height: 4),
-                          Text(
-                            'Access your wallet and saved courses.',
-                            style: Theme.of(context)
-                                .textTheme
-                                .bodySmall
-                                ?.copyWith(color: scheme.onSurfaceVariant),
-                          ),
-                          const SizedBox(height: 10),
-                          Row(
-                            children: [
-                              FilledButton(
-                                onPressed: () => _closeAndRun(context, () => Navigator.of(context).pushNamed('/sign-in')),
-                                child: const Text('Sign in'),
-                              ),
-                              const SizedBox(width: 8),
-                              OutlinedButton(
-                                onPressed: () => _closeAndRun(context, () => Navigator.of(context).pushNamed('/sign-up')),
-                                child: const Text('Sign up'),
-                              ),
-                            ],
-                          ),
-                        ],
-                      ),
-              ),
-            ),
-            const Padding(
-              padding: EdgeInsets.symmetric(horizontal: 24, vertical: 16),
-              child: Text(
-                'learn@romdynamics.com',
-                style: TextStyle(fontSize: 12),
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-}
-
-class _NavItem extends StatelessWidget {
-  const _NavItem({
-    required this.icon,
-    required this.label,
-    required this.onTap,
-    this.selected = false,
-  });
-
-  final IconData icon;
-  final String label;
-  final VoidCallback onTap;
-  final bool selected;
-
-  @override
-  Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
-    return InkWell(
-      onTap: onTap,
-      borderRadius: BorderRadius.circular(14),
-      child: Container(
-        margin: const EdgeInsets.symmetric(horizontal: 12, vertical: 3),
-        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
-        decoration: BoxDecoration(
-          color: selected
-              ? scheme.primaryContainer.withValues(alpha: 0.75)
-              : Colors.transparent,
-          borderRadius: BorderRadius.circular(14),
-        ),
-        child: Row(
-          children: [
-            Icon(
-              icon,
-              size: 21,
-              color: selected ? scheme.primary : scheme.onSurfaceVariant,
-            ),
-            const SizedBox(width: 12),
-            Text(
-              label,
-              style: TextStyle(
-                color: selected ? scheme.onSurface : scheme.onSurface,
-                fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-}
-
-class _Hero extends StatelessWidget {
-  const _Hero({required this.onExplore, required this.onSignUp});
-
-  final VoidCallback onExplore;
-  final VoidCallback onSignUp;
-
-  @override
-  Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
-    return Container(
-      padding: const EdgeInsets.all(32),
-      decoration: BoxDecoration(
-        gradient: LinearGradient(
-          colors: [
-            scheme.primaryContainer.withValues(alpha: 0.82),
-            scheme.surface,
-          ],
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
-        ),
-        borderRadius: BorderRadius.circular(32),
-        border: Border.all(color: scheme.outlineVariant.withValues(alpha: 0.9)),
-      ),
-      child: LayoutBuilder(
-        builder: (context, constraints) {
-          if (constraints.maxWidth >= 880) {
-            return Row(
-              crossAxisAlignment: CrossAxisAlignment.center,
-              children: [
-                Expanded(flex: 6, child: _HeroCopy(onExplore: onExplore, onSignUp: onSignUp)),
-                const SizedBox(width: 32),
-                Expanded(flex: 5, child: _HeroVisual(scheme: scheme)),
               ],
-            );
-          }
-          return Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              _HeroCopy(onExplore: onExplore, onSignUp: onSignUp),
-              const SizedBox(height: 24),
-              _HeroVisual(scheme: scheme),
-            ],
-          );
-        },
-      ),
-    );
-  }
-}
-
-class _HeroCopy extends StatelessWidget {
-  const _HeroCopy({required this.onExplore, required this.onSignUp});
-
-  final VoidCallback onExplore;
-  final VoidCallback onSignUp;
-
-  @override
-  Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
-    final text = Theme.of(context).textTheme;
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Container(
-          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-          decoration: BoxDecoration(
-            color: scheme.surface.withValues(alpha: 0.72),
-            borderRadius: BorderRadius.circular(999),
-            border: Border.all(color: scheme.outlineVariant),
-          ),
-          child: Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Container(
-                width: 8,
-                height: 8,
-                decoration: const BoxDecoration(
-                  color: Color(0xFF0B7A55),
-                  shape: BoxShape.circle,
-                ),
-              ),
-              const SizedBox(width: 8),
-              Text(
-                'Robotics · AI · Embedded systems',
-                style: text.labelLarge?.copyWith(fontWeight: FontWeight.w700),
-              ),
-            ],
-          ),
-        ),
-        const SizedBox(height: 20),
-        Text(
-          'Learn by building the machines of tomorrow.',
-          style: text.headlineLarge?.copyWith(
-            fontWeight: FontWeight.w800,
-            letterSpacing: -0.8,
-            height: 1.12,
-          ),
-        ),
-        const SizedBox(height: 14),
-        Text(
-          'Practical diplomas and classes in autonomous robotics, AI, and embedded systems — from first principles to production-ready systems.',
-          style: text.bodyLarge?.copyWith(color: scheme.onSurfaceVariant),
-        ),
-        const SizedBox(height: 24),
-        Wrap(
-          spacing: 12,
-          runSpacing: 12,
-          children: [
-            FilledButton.icon(
-              onPressed: onExplore,
-              icon: const Icon(Icons.grid_view_outlined),
-              label: const Text('Explore courses'),
             ),
-            OutlinedButton.icon(
-              onPressed: onSignUp,
-              icon: const Icon(Icons.person_add_alt_1_outlined),
-              label: const Text('Create account'),
-            ),
-          ],
-        ),
-        const SizedBox(height: 28),
-        Wrap(
-          spacing: 28,
-          runSpacing: 12,
-          children: const [
-            _Stat(value: '4', label: 'catalogued courses'),
-            _Stat(value: '2', label: 'learning areas'),
-            _Stat(value: 'Hands-on', label: 'labs and projects'),
           ],
         ),
       ],
@@ -1368,237 +569,56 @@ class _HeroCopy extends StatelessWidget {
   }
 }
 
-class _Stat extends StatelessWidget {
-  const _Stat({required this.value, required this.label});
-
-  final String value;
-  final String label;
-
-  @override
-  Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        Text(
-          value,
-          style: Theme.of(context).textTheme.titleLarge?.copyWith(
-            fontWeight: FontWeight.w800,
-            color: scheme.primary,
-          ),
-        ),
-        Text(
-          label,
-          style: Theme.of(context).textTheme.bodySmall?.copyWith(
-            color: scheme.onSurfaceVariant,
-          ),
-        ),
-      ],
-    );
-  }
-}
-
-class _HeroVisual extends StatelessWidget {
-  const _HeroVisual({required this.scheme});
-
-  final ColorScheme scheme;
-
-  @override
-  Widget build(BuildContext context) {
-    return AspectRatio(
-      aspectRatio: 0.98,
-      child: Stack(
-        alignment: Alignment.center,
-        children: [
-          Positioned(
-            top: 8,
-            left: 8,
-            right: 8,
-            bottom: 8,
-            child: Container(
-              decoration: BoxDecoration(
-                color: scheme.surface.withValues(alpha: 0.72),
-                borderRadius: BorderRadius.circular(30),
-                border: Border.all(color: scheme.outlineVariant),
-              ),
-            ),
-          ),
-          SizedBox(
-            width: 330,
-            height: 300,
-            child: CustomPaint(painter: _RobotPainter(scheme: scheme)),
-          ),
-          Positioned(
-            left: 4,
-            top: 18,
-            child: _FloatingCard(
-              icon: Icons.radio_button_checked,
-              title: 'Live lab',
-              subtitle: 'ROS 2 · SLAM',
-            ),
-          ),
-          Positioned(
-            right: 0,
-            bottom: 28,
-            child: _FloatingCard(
-              icon: Icons.visibility_outlined,
-              title: 'Computer vision',
-              subtitle: 'Detection · calibration',
-            ),
-          ),
-          Positioned(
-            left: 18,
-            bottom: 96,
-            child: Container(
-              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-              decoration: BoxDecoration(
-                color: scheme.surface,
-                borderRadius: BorderRadius.circular(12),
-                border: Border.all(color: scheme.outlineVariant),
-              ),
-              child: Text(
-                'Embedded C++',
-                style: Theme.of(context).textTheme.labelMedium?.copyWith(
-                  fontWeight: FontWeight.w700,
-                ),
-              ),
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-class _FloatingCard extends StatelessWidget {
-  const _FloatingCard({
-    required this.icon,
+class _Section extends StatelessWidget {
+  const _Section({
+    required this.eyebrow,
     required this.title,
     required this.subtitle,
+    required this.child,
+    this.color,
   });
-
-  final IconData icon;
+  final String eyebrow;
   final String title;
   final String subtitle;
+  final Widget child;
+  final Color? color;
 
   @override
   Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
-    return Container(
-      width: 186,
-      padding: const EdgeInsets.all(12),
-      decoration: BoxDecoration(
-        color: scheme.surface,
-        borderRadius: BorderRadius.circular(16),
-        boxShadow: [
-          BoxShadow(
-            color: Colors.black.withValues(alpha: 0.14),
-            blurRadius: 24,
-            offset: const Offset(0, 10),
-          ),
-        ],
-      ),
-      child: Row(
-        children: [
-          Icon(icon, color: scheme.primary, size: 22),
-          const SizedBox(width: 10),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
+    final header = SectionHeader(
+      eyebrow: eyebrow,
+      title: title,
+      subtitle: subtitle,
+    );
+    return Card(
+      color: color,
+      child: Padding(
+        padding: const EdgeInsets.all(AppSpacing.lg),
+        child: LayoutBuilder(
+          builder: (context, constraints) {
+            if (constraints.maxWidth / AppBreakpoints.readingScale(context) <
+                AppBreakpoints.tablet) {
+              return Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                spacing: AppSpacing.md,
+                children: [header, child],
+              );
+            }
+            return Row(
+              spacing: AppSpacing.lg,
               children: [
-                Text(
-                  title,
-                  style: Theme.of(context).textTheme.labelLarge?.copyWith(
-                    fontWeight: FontWeight.w800,
-                  ),
-                ),
-                Text(
-                  subtitle,
-                  style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                    color: scheme.onSurfaceVariant,
-                  ),
+                Expanded(flex: 5, child: header),
+                Expanded(
+                  flex: 4,
+                  child: Align(alignment: Alignment.centerRight, child: child),
                 ),
               ],
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-class _RobotPainter extends CustomPainter {
-  const _RobotPainter({required this.scheme});
-
-  final ColorScheme scheme;
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    final primary = scheme.primary;
-    final secondary = scheme.secondary;
-    final surface = scheme.surface;
-
-    final bodyPaint = Paint()..color = primary;
-    final darkPaint = Paint()..color = secondary;
-    final lightPaint = Paint()..color = surface.withValues(alpha: 0.95);
-    final accentPaint = Paint()..color = const Color(0xFFFFD166);
-
-    canvas.drawCircle(
-      Offset(size.width * 0.5, size.height * 0.46),
-      size.width * 0.34,
-      Paint()..color = primary.withValues(alpha: 0.14),
-    );
-
-    canvas.drawRect(
-      Rect.fromLTWH(size.width * 0.31, size.height * 0.42, size.width * 0.38, size.height * 0.38),
-      bodyPaint,
-    );
-    final headRect = Rect.fromLTWH(
-      size.width * 0.35,
-      size.height * 0.22,
-      size.width * 0.3,
-      size.height * 0.24,
-    );
-    canvas.drawRRect(
-      RRect.fromRectAndRadius(headRect, const Radius.circular(22)),
-      darkPaint,
-    );
-    canvas.drawCircle(
-      Offset(size.width * 0.5, size.height * 0.16),
-      size.width * 0.045,
-      accentPaint,
-    );
-    canvas.drawCircle(
-      Offset(size.width * 0.44, size.height * 0.32),
-      size.width * 0.035,
-      lightPaint,
-    );
-    canvas.drawCircle(
-      Offset(size.width * 0.56, size.height * 0.32),
-      size.width * 0.035,
-      lightPaint,
-    );
-    canvas.drawRect(
-      Rect.fromLTWH(size.width * 0.47, size.height * 0.48, size.width * 0.06, size.height * 0.12),
-      lightPaint,
-    );
-    canvas.drawRRect(
-      RRect.fromRectAndRadius(
-        Rect.fromLTWH(
-          size.width * 0.36,
-          size.height * 0.8,
-          size.width * 0.28,
-          size.height * 0.08,
+            );
+          },
         ),
-        const Radius.circular(12),
       ),
-      accentPaint,
     );
   }
-
-  @override
-  bool shouldRepaint(covariant CustomPainter oldDelegate) => false;
 }
 
 class _Step {
@@ -1679,118 +699,6 @@ class _StepCard extends StatelessWidget {
   }
 }
 
-class _CourseCard extends StatelessWidget {
-  const _CourseCard({required this.course});
-
-  final Course course;
-
-  @override
-  Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
-    final text = Theme.of(context).textTheme;
-    return Card(
-      clipBehavior: Clip.antiAlias,
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(24),
-        side: BorderSide(color: scheme.outlineVariant),
-      ),
-      color: scheme.surfaceContainerLowest,
-      child: InkWell(
-        onTap: () => Navigator.of(context).push(
-          MaterialPageRoute<void>(
-            builder: (_) => CourseDetailPage(course: course),
-          ),
-        ),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            CourseCover(course: course, height: 166),
-            Expanded(
-              child: Padding(
-                padding: const EdgeInsets.fromLTRB(18, 16, 18, 18),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      course.title,
-                      maxLines: 2,
-                      overflow: TextOverflow.ellipsis,
-                      style: text.titleMedium?.copyWith(
-                        fontWeight: FontWeight.w700,
-                      ),
-                    ),
-                    const SizedBox(height: 6),
-                    Expanded(
-                      child: Text(
-                        course.summary,
-                        maxLines: 3,
-                        overflow: TextOverflow.ellipsis,
-                        style: text.bodySmall?.copyWith(
-                          color: scheme.onSurfaceVariant,
-                        ),
-                      ),
-                    ),
-                    const SizedBox(height: 10),
-                    Row(
-                      children: [
-                        Icon(Icons.schedule_outlined, size: 15, color: scheme.onSurfaceVariant),
-                        const SizedBox(width: 5),
-                        Text(
-                          course.duration,
-                          style: text.labelSmall?.copyWith(
-                            color: scheme.onSurfaceVariant,
-                          ),
-                        ),
-                        const SizedBox(width: 12),
-                        Icon(
-                          Icons.smart_toy_outlined,
-                          size: 15,
-                          color: scheme.onSurfaceVariant,
-                        ),
-                        const SizedBox(width: 5),
-                        Text(
-                          '${course.modules.length} modules',
-                          style: text.labelSmall?.copyWith(
-                            color: scheme.onSurfaceVariant,
-                          ),
-                        ),
-                      ],
-                    ),
-                    const SizedBox(height: 10),
-                    Row(
-                      children: [
-                        Text(
-                          course.isClosed
-                              ? 'Temporarily closed'
-                              : course.lowestFee == null
-                                  ? 'Contact to confirm'
-                                  : 'From ${money(course.lowestFee!.amount)}',
-                          style: text.labelMedium?.copyWith(
-                            color: course.isClosed
-                                ? scheme.error
-                                : scheme.primary,
-                            fontWeight: FontWeight.w700,
-                          ),
-                        ),
-                        const Spacer(),
-                        Icon(
-                          Icons.arrow_forward_rounded,
-                          size: 19,
-                          color: scheme.primary,
-                        ),
-                      ],
-                    ),
-                  ],
-                ),
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-}
-
 class _ContactLine extends StatelessWidget {
   const _ContactLine({
     required this.icon,
@@ -1812,16 +720,377 @@ class _ContactLine extends StatelessWidget {
         const SizedBox(width: 10),
         Text(
           '$label: ',
-          style: Theme.of(context).textTheme.bodySmall?.copyWith(
-            color: scheme.onSurfaceVariant,
-          ),
+          style: Theme.of(context).textTheme.bodySmall
+              ?.copyWith(color: scheme.onSurfaceVariant),
         ),
         Flexible(
           child: Text(
             value,
-            style: Theme.of(context).textTheme.bodySmall?.copyWith(
-              fontWeight: FontWeight.w600,
+            style: Theme.of(context).textTheme.bodySmall
+                ?.copyWith(fontWeight: FontWeight.w600),
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+class _BrandRow extends StatelessWidget {
+  const _BrandRow({required this.onAccount});
+  final VoidCallback onAccount;
+
+  @override
+  Widget build(BuildContext context) {
+    final user = AuthScope.of(context).user;
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final width =
+            constraints.maxWidth / AppBreakpoints.readingScale(context);
+        final compact = width < AppBreakpoints.compact;
+        final brand = Row(
+          children: [
+            BrandMark(size: compact ? 32 : 38),
+            const SizedBox(width: 10),
+            Flexible(child: Wordmark(compact: compact)),
+          ],
+        );
+        final actions = user != null
+            ? IconButton(
+                tooltip: 'My account',
+                onPressed: onAccount,
+                icon: Avatar(user: user, size: 36),
+              )
+            : Wrap(
+                spacing: 8,
+                children: [
+                  TextButton(
+                    onPressed: () => Navigator.pushNamed(context, '/sign-in'),
+                    child: const Text('Sign in'),
+                  ),
+                  if (!compact)
+                    FilledButton(
+                      onPressed: () => Navigator.pushNamed(context, '/sign-up'),
+                      child: const Text('Create account'),
+                    ),
+                ],
+              );
+        return Padding(
+          padding: EdgeInsets.symmetric(vertical: compact ? 8 : 14),
+          child: Row(
+            children: [
+              Expanded(child: brand),
+              actions,
+            ],
+          ),
+        );
+      },
+    );
+  }
+}
+
+class _Hero extends StatelessWidget {
+  const _Hero({required this.onExplore});
+  final VoidCallback onExplore;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final signedIn = AuthScope.of(context).isAuthenticated;
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final width = constraints.maxWidth;
+        final readable = width / AppBreakpoints.readingScale(context);
+        final compact = readable < AppBreakpoints.compact;
+        final sideBySide = readable >= 660;
+        final short = MediaQuery.sizeOf(context).height < 500;
+        final inset = (width * .05).clamp(16.0, 52.0);
+        final copy = Padding(
+          padding: EdgeInsets.fromLTRB(
+            inset,
+            short ? 16 : inset * .8,
+            sideBySide ? 0 : inset,
+            short ? 16 : inset * .8,
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                'Learn by building the machines of tomorrow.',
+                style: theme.textTheme.displayLarge?.copyWith(
+                  fontSize: (readable * (sideBySide ? .039 : .073)).clamp(
+                    26,
+                    48,
+                  ),
+                  color: AppColors.ink,
+                ),
+              ),
+              const SizedBox(height: 14),
+              Text(
+                'Practical courses and diplomas in robotics, AI and embedded systems. Learn through hands-on projects.',
+                style: theme.textTheme.bodyLarge?.copyWith(
+                  color: theme.colorScheme.onSurfaceVariant,
+                  fontSize: compact ? 14 : 16,
+                ),
+              ),
+              const SizedBox(height: 20),
+              Wrap(
+                spacing: 8,
+                runSpacing: 6,
+                children: [
+                  FilledButton.icon(
+                    onPressed: onExplore,
+                    iconAlignment: IconAlignment.end,
+                    icon: const Icon(Icons.arrow_downward_rounded, size: 18),
+                    label: const Text('Explore courses'),
+                  ),
+                  if (compact && !signedIn)
+                    TextButton(
+                      onPressed: () => Navigator.pushNamed(context, '/sign-up'),
+                      child: const Text('Create account'),
+                    ),
+                ],
+              ),
+            ],
+          ),
+        );
+        final visual = ConstrainedBox(
+          constraints: BoxConstraints(maxHeight: sideBySide ? 322 : 166),
+          child: const AspectRatio(aspectRatio: 1.6, child: CourseArt()),
+        );
+        return DecoratedBox(
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(AppRadii.lg),
+            gradient: const LinearGradient(
+              colors: [Color(0xFFF2F7FF), Color(0xFFD9EAFF)],
+              begin: Alignment.topLeft,
+              end: Alignment.bottomRight,
             ),
+          ),
+          child: sideBySide
+              ? Row(
+                  children: [
+                    Expanded(flex: 11, child: copy),
+                    Expanded(flex: 10, child: Center(child: visual)),
+                  ],
+                )
+              : Column(
+                  children: [
+                    copy,
+                    if (!short && readable >= 300)
+                      Padding(
+                        padding: const EdgeInsets.only(bottom: 12),
+                        child: visual,
+                      ),
+                  ],
+                ),
+        );
+      },
+    );
+  }
+}
+
+class _CourseGrid extends StatelessWidget {
+  const _CourseGrid({required this.courses});
+  final List<Course> courses;
+
+  @override
+  Widget build(BuildContext context) {
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final count = AppBreakpoints.columns(context, constraints.maxWidth);
+        // Only equalize siblings in the same row. Long titles and text zoom
+        // determine height independently of the artwork's aspect ratio.
+        return Column(
+          spacing: AppSpacing.md,
+          children: [
+            for (int start = 0; start < courses.length; start += count)
+              IntrinsicHeight(
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  spacing: AppSpacing.md,
+                  children: [
+                    for (int index = start; index < start + count; index++)
+                      Expanded(
+                        child: index < courses.length
+                            ? _CourseCard(
+                                key: ValueKey(courses[index].slug),
+                                course: courses[index],
+                              )
+                            : const SizedBox.shrink(),
+                      ),
+                  ],
+                ),
+              ),
+          ],
+        );
+      },
+    );
+  }
+}
+
+class _CourseCard extends StatefulWidget {
+  const _CourseCard({super.key, required this.course});
+  final Course course;
+  @override
+  State<_CourseCard> createState() => _CourseCardState();
+}
+
+class _CourseCardState extends State<_CourseCard> {
+  bool _hovered = false;
+  bool _focused = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final course = widget.course;
+    final scheme = Theme.of(context).colorScheme;
+    final text = Theme.of(context).textTheme;
+    final active = _focused || _hovered;
+    final price = course.lowestFee;
+    final duration = AppMotion.duration(context);
+    return AnimatedContainer(
+      duration: duration,
+      curve: Curves.easeOut,
+      transform: Matrix4.translationValues(0, active ? -3 : 0, 0),
+      decoration: BoxDecoration(
+        borderRadius: BorderRadius.circular(AppRadii.md),
+        boxShadow: [
+          BoxShadow(
+            color: scheme.primary.withValues(alpha: active ? .14 : 0),
+            blurRadius: 16,
+            offset: const Offset(0, 6),
+          ),
+        ],
+      ),
+      child: Card(
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(AppRadii.md),
+          side: BorderSide(
+            color: active ? scheme.primary : scheme.outlineVariant,
+          ),
+        ),
+        clipBehavior: Clip.antiAlias,
+        child: InkWell(
+          onHover: (value) => setState(() => _hovered = value),
+          onFocusChange: (value) => setState(() => _focused = value),
+          onTap: () => Navigator.of(context).push(
+            MaterialPageRoute<void>(
+              builder: (_) => CourseDetailPage(course: course),
+            ),
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              CourseCover(course: course, aspectRatio: 2.3),
+              Expanded(
+                child: Padding(
+                  padding: const EdgeInsets.all(AppSpacing.md),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        course.category,
+                        style: text.labelMedium?.copyWith(
+                          color: scheme.primary,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                      const SizedBox(height: 6),
+                      Text(
+                        course.title,
+                        style: text.titleMedium?.copyWith(
+                          fontWeight: FontWeight.w700,
+                          height: 1.3,
+                        ),
+                      ),
+                      if (course.summary.isNotEmpty) ...[
+                        const SizedBox(height: 8),
+                        Text(
+                          course.summary,
+                          maxLines: 3,
+                          overflow: TextOverflow.ellipsis,
+                          style: text.bodyMedium?.copyWith(
+                            color: scheme.onSurfaceVariant,
+                          ),
+                        ),
+                      ],
+                      const Spacer(),
+                      if (course.duration.isNotEmpty ||
+                          course.modules.isNotEmpty) ...[
+                        const SizedBox(height: 16),
+                        Wrap(
+                          spacing: 16,
+                          runSpacing: 6,
+                          children: [
+                            if (course.duration.isNotEmpty)
+                              _Fact(
+                                icon: Icons.schedule_rounded,
+                                value: course.duration,
+                              ),
+                            if (course.modules.isNotEmpty)
+                              _Fact(
+                                icon: Icons.layers_outlined,
+                                value: course.modules.length == 1
+                                    ? '1 module'
+                                    : '${course.modules.length} modules',
+                              ),
+                          ],
+                        ),
+                      ],
+                      Divider(height: 24, color: scheme.outlineVariant),
+                      Row(
+                        children: [
+                          Expanded(
+                            child: Text(
+                              course.isClosed
+                                  ? course.availabilityLabel
+                                  : price == null
+                                  ? 'Contact to confirm'
+                                  : 'From ${money(price.amount)}${price.basis == "month" || price.basis == "module" ? " / ${price.basis}" : ""}',
+                              style: text.labelLarge?.copyWith(
+                                color: course.isClosed
+                                    ? scheme.onSurfaceVariant
+                                    : scheme.primary,
+                                fontWeight: FontWeight.w700,
+                              ),
+                            ),
+                          ),
+                          Icon(
+                            Icons.arrow_forward_rounded,
+                            size: 20,
+                            color: scheme.primary,
+                          ),
+                        ],
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _Fact extends StatelessWidget {
+  const _Fact({required this.icon, required this.value});
+  final IconData icon;
+  final String value;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final color = theme.colorScheme.onSurfaceVariant;
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Icon(icon, size: 16, color: color),
+        const SizedBox(width: 5),
+        Flexible(
+          child: Text(
+            value,
+            style: theme.textTheme.bodySmall?.copyWith(color: color),
           ),
         ),
       ],

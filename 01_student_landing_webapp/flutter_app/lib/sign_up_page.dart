@@ -1,4 +1,4 @@
-/** Email/password sign-up. */
+// Email/password sign-up.
 
 import 'package:flutter/material.dart';
 
@@ -72,7 +72,8 @@ class _SignUpPageState extends State<SignUpPage> {
 
     return AuthShell(
       heading: 'Create account',
-      subtitle: 'Create a free student account and start exploring the catalogue.',
+      subtitle:
+          'Create a free student account and start exploring the catalogue.',
       child: Form(
         key: _formKey,
         autovalidateMode: AutovalidateMode.onUserInteraction,
@@ -188,14 +189,14 @@ class _SignUpPageState extends State<SignUpPage> {
             const SizedBox(height: 14),
             Wrap(
               alignment: WrapAlignment.center,
+              crossAxisAlignment: WrapCrossAlignment.center,
               spacing: 2,
               runSpacing: 4,
               children: [
                 Text(
                   'Already have an account?',
-                  style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                    color: scheme.onSurfaceVariant,
-                  ),
+                  style: Theme.of(context).textTheme.bodyMedium
+                      ?.copyWith(color: scheme.onSurfaceVariant),
                 ),
                 TextButton(
                   onPressed: busy

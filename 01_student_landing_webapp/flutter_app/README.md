@@ -12,9 +12,9 @@ flutter run -d chrome
 For a production web build:
 
 ```bash
-flutter build web
+flutter build web --release
 # or, from the parent 01_student_landing_webapp directory:
-# ./build.sh
+# ./build.sh   (runs release build and copies output to public/)
 ```
 
 The app calls `/api/courses/` and `/api/auth/*` relative to its origin. Run it
@@ -50,3 +50,8 @@ when serving it from another origin).
 flutter analyze
 flutter test
 ```
+
+The suite covers the course model, sign-in/sign-up flows, responsive layouts at
+390px/820px/1440px, `CourseCover` width-to-height behaviour, and the responsive
+catalogue grid. `HomePage` accepts an injectable `coursesService` so these tests
+do not need a live backend.

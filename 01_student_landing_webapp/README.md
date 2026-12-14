@@ -30,11 +30,13 @@ contain the former lab brand or old source URLs.
 `flutter_app/` is a Material 3 app using the Coursera-inspired blue seed
 (`#0056D2`) and a light theme. Responsive behaviour:
 
-- Phone: single-column catalogue, bottom-friendly spacing, off-canvas navigation,
+- Phone: single-column catalogue, bottom-friendly spacing, no top menu,
   stacked course detail.
 - Tablet: two-column catalogue/detail layouts, larger touch targets.
 - Laptop/desktop: constrained reading width, sticky course-detail fee panel,
-  sidebar navigation, hover/focus states.
+  direct hero layout, hover/focus states. The page intentionally has no top
+  app bar, drawer, or sidebar navigation; the hero exposes Sign in / Create
+  account directly.
 
 The catalogue is loaded from `/api/courses/`; authentication from
 `/api/auth/signup`, `/api/auth/signin` and `/api/auth/me`. The API base is
@@ -47,6 +49,34 @@ student. Course detail pages show fees, modules and availability; enrollment is
 handled by the academy team, so the app starts an enrollment request/contact
 flow rather than pretending a payment or seat was booked.
 
+### Responsive architecture
+
+The UI is constraint-driven, not pixel-driven. Four techniques carry most of
+the work:
+
+1. **Design system** — `lib/design_system.dart` owns Material 3 color roles,
+   text styles, spacing/radius tokens, grid extents and cover-card aspect ratios.
+   Screens consume those tokens instead of repeating raw sizes.
+2. **Responsive layout** — `LayoutBuilder` measures the parent's available
+   width/height (not the window) and chooses layouts; `MediaQuery` is used for
+   platform/device-independent window metrics. `GridView` uses `maxExtent` so
+   the number of columns changes with the available space, and
+   `CourseCover` derives its height from the width at `16:9` with a max height.
+3. **Adaptive components** — the catalogue switches from a single column to
+   multiple columns, and course detail layouts switch at narrow/tablet/desktop
+   breakpoints. There is no top app bar, drawer, or sidebar menu; the hero
+   carries the primary Sign in / Create account actions.
+4. **Constraint-based layout** — `Expanded`/`Flexible`, `Wrap`, `Center`,
+   `AspectRatio`, `ConstrainedBox` and `LayoutBuilder` let children share the
+   parent's space. Fixed widths are confined to intentional scaffolds (sidebar,
+   drawer, reading column) rather than entire screens.
+
+The catalogue test renders `HomePage` at 390px, 820px and 1440px with an
+injectable fake catalogue service and asserts that the API-backed cards render
+without layout exceptions. `CourseCover` has a dedicated test at 320/400/480px
+to prove its height follows width. Auth and course-detail pages also have
+responsive layout tests at the same three widths.
+
 ## Build and run
 
 From the repository root:
@@ -54,7 +84,10 @@ From the repository root:
 ```bash
 cd 01_student_landing_webapp
 ./build.sh
-cd ../..
+```
+
+`build.sh` runs `flutter build web --release` and copies `flutter_app/build/web`
+into `public/`.cd ../..
 docker compose build 01_student_landing_webapp
 docker compose up -d 01_student_landing_webapp
 ```
@@ -78,8 +111,8 @@ curl -sS http://localhost/api/courses/ | head -c 500
 curl -sS http://localhost/api/auth/health
 ```
 
-`flutter analyze` should report no errors; the remaining analyzer output is
-formatting/deprecation information from the Flutter SDK.
+`flutter analyze` reports no errors or warnings; the remaining lines are
+info-level style suggestions from the Flutter SDK.
 
 ## Status note
 

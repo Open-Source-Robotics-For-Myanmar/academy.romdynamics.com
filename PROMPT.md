@@ -54,3 +54,23 @@ Mobile Phone , Tablet, Laptop Browser တို့မှ သုံးလို�
 ROM Dynamics Learn ဆိုတဲ့ နာမည်တွေကို အကုန်ဖြုတ်ပေးပါ။ 
 
 Sign, Sign UP လုပ်လို့ရမယ့် feature စတင်အလုပ်လုပ်ရပါတော့မယ်။  အပေါ် Phase 1 မှာပြောခဲ့တာကို ပြန်ကြည့်ပါ။
+
+
+-- Phase 4: Responsive UI and animation 
+
+Google GCP UI တွေမှာအသုံးပြုတဲ့ material UI. လိုမျိုး တွေက ကျစ်လစ်ပြီး ဘယ် device မဆို resolution, aspects ratio ကောင်းကာင်းးနဲ့ responsive ဖြစ်တယ်။ အာ့လို UI components တွေက ဘယ်လိုရေးထားလဲ ငါ့အခု webapp ကို flutter နဲ့ရေးနေပါတယ်၊ ဒါပေမယ့ UI က size fix ဖြစ်နေပါတယ်။
+
+အဲဒီလို UI တွေမှာ အဓိက နည်းပညာ ၄ ခု ပါဝင်ပါတယ်။
+
+မင်း Flutter နဲ့ရေးနေတဲ့ Web App မှာ UI size တွေ Fixed ဖြစ်နေတယ်ဆိုရင် ပြဿနာက Flutter မဟုတ်ပါဘူး။ UI တည်ဆောက်တဲ့ Architecture နဲ့ Layout Strategy မှာ ပြဿနာရှိနေတာ ဖြစ်နိုင်ပါတယ်။
+Design System    Color, Typography, Spacing, Radius စံသတ်မှတ်ချက်
+Responsive Layout     Screen Width အလိုက် Layout ပြောင်းခြင်း
+Adaptive Components     Device အလိုက် Component ပြောင်းခြင်း
+Constraint-based Layout     Component ရဲ့ အရွယ်အစားကို Parent Space အပေါ် မူတည်စေခြင်း
+
+Flutter ရဲ့ Official Documentation မှာလည်း Responsive နဲ့ Adaptive Design အတွက် ဒီနည်းလမ်းတွေကို အဓိကအကြံပြုထားပါတယ်
+
+LayoutBuilder               Parent ရဲ့ available width / height ကိုတိုင်းတာပြီး Layout ပြောင်းပေးတယ်။
+MediaQuery                   App window ရဲ့ လက်ရှိ dimensions ကို သိနိုင်တယ်။
+Expanded / Flexible          ကျန်ရှိနေတဲ့ space ကို အချိုးကျ ခွဲဝေပေးတယ်။
+GridView / Wrap             Screen အကျယ်အလိုက် Column အရေအတွက်နဲ့ Component နေရာချထားမှု ပြောင်းပေးတယ်။ စလုပ်ပါ။

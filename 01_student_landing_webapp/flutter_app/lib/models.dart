@@ -1,4 +1,4 @@
-/** Models shared by the catalogue and authentication services. */
+// Models shared by the catalogue and authentication services.
 
 class Course {
   const Course({
@@ -31,7 +31,8 @@ class Course {
         } else if (item is Map) {
           final map = Map<String, dynamic>.from(item);
           final name = map['name'] ?? map['module_name'] ?? map['title'];
-          if (name is String && name.trim().isNotEmpty) modules.add(name.trim());
+          if (name is String && name.trim().isNotEmpty)
+            modules.add(name.trim());
         }
       }
     }
@@ -58,7 +59,11 @@ class Course {
     );
   }
 
-  bool get isClosed => availability == 'temporarily_closed';
+  bool get isClosed => const {
+    'temporarily_closed',
+    'coming_soon',
+    'not_opening',
+  }.contains(availability);
 
   CourseFee? get lowestFee {
     if (fees.isEmpty) return null;
@@ -66,6 +71,8 @@ class Course {
   }
 
   String get availabilityLabel {
+    if (availability == 'coming_soon') return 'Coming soon';
+    if (availability == 'not_opening') return 'Not currently offered';
     if (isClosed) return 'Temporarily closed';
     if (availability == 'contact_to_confirm') return 'Contact to confirm';
     return 'Open';
@@ -73,7 +80,11 @@ class Course {
 }
 
 class CourseFee {
-  const CourseFee({required this.mode, required this.amount, required this.basis});
+  const CourseFee({
+    required this.mode,
+    required this.amount,
+    required this.basis,
+  });
 
   final String mode;
   final int amount;
@@ -110,7 +121,8 @@ class User {
     final activeRaw = json['isActive'] ?? json['is_active'];
     return User(
       id: int.tryParse(idRaw?.toString() ?? '') ?? 0,
-      fullName: json['fullName']?.toString() ??
+      fullName:
+          json['fullName']?.toString() ??
           json['full_name']?.toString() ??
           'Student',
       email: json['email']?.toString() ?? '',
@@ -123,17 +135,23 @@ class User {
   }
 
   Map<String, dynamic> toJson() => {
-        'id': id,
-        'fullName': fullName,
-        'email': email,
-        'role': role,
-        'isActive': isActive,
-        'createdAt': createdAt,
-      };
+    'id': id,
+    'fullName': fullName,
+    'email': email,
+    'role': role,
+    'isActive': isActive,
+    'createdAt': createdAt,
+  };
 
   String get initials {
-    final parts = fullName.trim().split(RegExp(r'\s+')).where((part) => part.isNotEmpty).toList();
-    if (parts.isEmpty) return email.isEmpty ? 'RD' : email.substring(0, 1).toUpperCase();
+    final parts = fullName
+        .trim()
+        .split(RegExp(r'\s+'))
+        .where((part) => part.isNotEmpty)
+        .toList();
+    if (parts.isEmpty) {
+      return email.isEmpty ? 'RD' : email.substring(0, 1).toUpperCase();
+    }
     if (parts.length == 1) return parts.first.substring(0, 1).toUpperCase();
     return '${parts.first[0]}${parts[1][0]}'.toUpperCase();
   }

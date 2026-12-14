@@ -1,4 +1,4 @@
-/** Email/password sign-in. */
+// Email/password sign-in.
 
 import 'package:flutter/material.dart';
 
@@ -50,7 +50,9 @@ class _SignInPageState extends State<SignInPage> {
     setState(() => _submitting = false);
     if (auth.isAuthenticated) {
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Welcome back, ${auth.user?.fullName ?? 'student'}')),
+        SnackBar(
+          content: Text('Welcome back, ${auth.user?.fullName ?? 'student'}'),
+        ),
       );
       Navigator.of(context).pushReplacementNamed('/');
     }
@@ -136,14 +138,14 @@ class _SignInPageState extends State<SignInPage> {
             const SizedBox(height: 14),
             Wrap(
               alignment: WrapAlignment.center,
+              crossAxisAlignment: WrapCrossAlignment.center,
               spacing: 2,
               runSpacing: 4,
               children: [
                 Text(
                   'New here?',
-                  style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                    color: scheme.onSurfaceVariant,
-                  ),
+                  style: Theme.of(context).textTheme.bodyMedium
+                      ?.copyWith(color: scheme.onSurfaceVariant),
                 ),
                 TextButton(
                   onPressed: busy
