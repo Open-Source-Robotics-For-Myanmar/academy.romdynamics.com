@@ -1,0 +1,10 @@
+# Development: serve the app as the default HTTP site without a domain name.
+
+server {
+    listen 80 default_server;
+    server_name _;
+    server_tokens off;
+    client_max_body_size 10m;
+
+    include /opt/nginx/proxy_locations.conf;
+}

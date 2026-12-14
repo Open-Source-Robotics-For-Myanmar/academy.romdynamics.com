@@ -1,0 +1,6 @@
+services:
+  00_nginx_proxy:
+    ports:
+      - "${DEV_HTTP_PORT:-80}:80"
+    environment:
+      APP_ENV: development
