@@ -8,3 +8,7 @@ __pycache__/
 node_modules/
 .next/
 backups/
+
+/certs/
+/00_api_services_containers/01_postgres_sql_database/assets_storage/*
+!/00_api_services_containers/01_postgres_sql_database/assets_storage/.gitkeep

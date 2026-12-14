@@ -6,6 +6,7 @@ import 'api_service.dart';
 import 'auth_controller.dart';
 import 'design_system.dart';
 import 'home_page.dart';
+import 'wallet_page.dart';
 import 'sign_in_page.dart';
 import 'sign_up_page.dart';
 
@@ -31,6 +32,7 @@ class ROMDynamicsApp extends StatelessWidget {
         initialRoute: '/',
         routes: {
           '/': (_) => const HomePage(),
+          '/wallet': (_) => const WalletPage(),
           '/sign-in': (_) => const SignInPage(),
           '/sign-up': (_) => const SignUpPage(),
         },

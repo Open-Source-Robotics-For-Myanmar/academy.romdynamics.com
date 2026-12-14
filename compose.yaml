@@ -1,19 +1,30 @@
 name: romdynamics-phase1
 
+x-database-url: &database-url postgresql://${POSTGRES_USER:-romdynamics}:${POSTGRES_PASSWORD:-dev-password-change-me}@01_postgres_sql_database:5432/${POSTGRES_DB:-romdynamics}
+x-portal: &portal
+  environment:
+    DATABASE_URL: *database-url
+  volumes:
+    - ./00_api_services_containers/portal.py:/app/portal.py:ro
+  depends_on:
+    03_user_authentication:
+      condition: service_healthy
+  restart: unless-stopped
+
 services:
   00_nginx_proxy:
     build: ./00_api_services_containers/00_nginx_proxy
     container_name: 00_nginx_proxy
-    ports:
-      - "80:80"
-      - "18080:80"
-    environment:
-      APP_ENV: ${APP_ENV:-staging}
-      STAGING_DOMAIN: ${STAGING_DOMAIN:-studentportal.bynrobotics.com}
-      PRODUCTION_DOMAIN: ${PRODUCTION_DOMAIN:-learn.romdynamics.com}
-      SSL_CERT: ${SSL_CERT:-/etc/ssl/certs/learn.romdynamics.com.crt}
-      SSL_KEY: ${SSL_KEY:-/etc/ssl/private/learn.romdynamics.com.key}
+    extends:
+      file: compose.${APP_ENV:-staging}.yaml
+      service: 00_nginx_proxy
     depends_on:
+      04_courses_payments:
+        condition: service_healthy
+      05_students_wallet:
+        condition: service_healthy
+      07_premium_credit_dingar:
+        condition: service_healthy
       01_student_landing_webapp:
         condition: service_healthy
       02_courses:
@@ -66,7 +77,7 @@ services:
     container_name: 02_courses
     environment:
       COURSE_TABLE_SQL: /app/table.sql
-      DATABASE_URL: postgresql://${POSTGRES_USER:-romdynamics}:${POSTGRES_PASSWORD:-dev-password-change-me}@01_postgres_sql_database:5432/${POSTGRES_DB:-romdynamics}
+      DATABASE_URL: *database-url
     volumes:
       - ./00_api_services_containers/01_postgres_sql_database/database_design/postgresql_database_design_v1/table.sql:/app/table.sql:ro
     healthcheck:
@@ -84,7 +95,8 @@ services:
     build: ./00_api_services_containers/03_user_authentication
     container_name: 03_user_authentication
     environment:
-      DATABASE_URL: postgresql://${POSTGRES_USER:-romdynamics}:${POSTGRES_PASSWORD:-dev-password-change-me}@01_postgres_sql_database:5432/${POSTGRES_DB:-romdynamics}
+      DATABASE_URL: *database-url
+      ADMIN_EMAIL: ${ADMIN_EMAIL:-romdynamics@gmail.com}
       AUTH_SECRET: ${AUTH_SECRET:-dev-secret-change-me}
       TELEGRAM_SERVICE_URL: http://08_telegram_bot_monitoring_api_logs:8000
       AUTH_TTL_SECONDS: ${AUTH_TTL_SECONDS:-3600}
@@ -95,18 +107,44 @@ services:
       retries: 10
       start_period: 60s
     depends_on:
-      01_postgres_sql_database:
+      02_courses:
         condition: service_healthy
       08_telegram_bot_monitoring_api_logs:
         condition: service_healthy
     restart: unless-stopped
 
+  04_courses_payments:
+    <<: *portal
+    build: ./00_api_services_containers/04_courses_payments
+    container_name: 04_courses_payments
+    user: "${UPLOAD_UID:-1000}:${UPLOAD_GID:-1000}"
+    volumes:
+      - ./00_api_services_containers/portal.py:/app/portal.py:ro
+      - ./00_api_services_containers/01_postgres_sql_database/assets_storage:/app/assets_storage
+      - ./00_api_services_containers/04_courses_payments/payments_info:/app/payments_info:ro
+
+  05_students_wallet:
+    <<: *portal
+    build: ./00_api_services_containers/05_students_wallet
+    container_name: 05_students_wallet
+    environment:
+      DATABASE_URL: *database-url
+      TELEGRAM_ADMIN_USER_ID: ${TELEGRAM_ADMIN_USER_ID:-}
+      TELEGRAM_REVIEW_SECRET: ${TELEGRAM_REVIEW_SECRET:-}
+
+  07_premium_credit_dingar:
+    <<: *portal
+    build: ./00_api_services_containers/07_premium_credit_dingar
+    container_name: 07_premium_credit_dingar
+
   08_telegram_bot_monitoring_api_logs:
     build: ./00_api_services_containers/08_telegram_bot_monitoring_api_logs
     container_name: 08_telegram_bot_monitoring_api_logs
     environment:
-      TELEGRAM_BOT_TOKEN: ${TELEGRAM_BOT_TOKEN:-123456:test-token}
-      TELEGRAM_CHAT_ID: ${TELEGRAM_CHAT_ID:-123456789}
+      TELEGRAM_ADMIN_USER_ID: ${TELEGRAM_ADMIN_USER_ID:-}
+      TELEGRAM_REVIEW_SECRET: ${TELEGRAM_REVIEW_SECRET:-}
+      TELEGRAM_BOT_TOKEN: ${TELEGRAM_BOT_TOKEN:-}
+      TELEGRAM_CHAT_ID: ${TELEGRAM_CHAT_ID:-}
       TELEGRAM_API_BASE: ${TELEGRAM_API_BASE:-https://api.telegram.org}
     extra_hosts:
       - "host.docker.internal:host-gateway"

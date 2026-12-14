@@ -1,0 +1,7 @@
+services:
+  00_nginx_proxy:
+    ports:
+      - "80:80"
+    environment:
+      APP_ENV: staging
+      STAGING_DOMAIN: ${STAGING_DOMAIN:-studentportal.romdynamics.com}

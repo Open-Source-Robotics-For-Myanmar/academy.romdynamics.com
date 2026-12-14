@@ -14,6 +14,9 @@ class SignUpPage extends StatefulWidget {
 
 class _SignUpPageState extends State<SignUpPage> {
   final GlobalKey<FormState> _formKey = GlobalKey<FormState>();
+  final _phone = TextEditingController();
+  final _country = TextEditingController();
+  final _career = TextEditingController();
   final TextEditingController _name = TextEditingController();
   final TextEditingController _email = TextEditingController();
   final TextEditingController _password = TextEditingController();
@@ -25,6 +28,9 @@ class _SignUpPageState extends State<SignUpPage> {
   @override
   void dispose() {
     _name.dispose();
+    _phone.dispose();
+    _country.dispose();
+    _career.dispose();
     _email.dispose();
     _password.dispose();
     _confirm.dispose();
@@ -35,12 +41,27 @@ class _SignUpPageState extends State<SignUpPage> {
   void didChangeDependencies() {
     super.didChangeDependencies();
     final auth = AuthScope.of(context);
-    if (auth.isAuthenticated && !_redirected) {
+    if (auth.isAuthenticated && !_submitting && !_redirected) {
       _redirected = true;
       WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (!mounted) return;
-        Navigator.of(context).pushReplacementNamed('/');
+        if (!mounted || ModalRoute.of(context)?.isCurrent != true) return;
+        _finish();
       });
+    }
+  }
+
+  void _finish() {
+    _redirected = true;
+    final nav = Navigator.of(context);
+    if (nav.canPop()) {
+      nav.popUntil(
+        (route) =>
+            route.isFirst ||
+            (route.settings.name != '/sign-in' &&
+                route.settings.name != '/sign-up'),
+      );
+    } else {
+      nav.pushReplacementNamed('/');
     }
   }
 
@@ -51,6 +72,9 @@ class _SignUpPageState extends State<SignUpPage> {
     setState(() => _submitting = true);
     await auth.signUp(
       fullName: _name.text.trim(),
+      phone: _phone.text.trim(),
+      country: _country.text.trim(),
+      career: _career.text.trim(),
       email: _email.text.trim(),
       password: _password.text,
     );
@@ -60,7 +84,7 @@ class _SignUpPageState extends State<SignUpPage> {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(content: Text('Welcome, ${auth.user?.fullName ?? 'student'}')),
       );
-      Navigator.of(context).pushReplacementNamed('/');
+      _finish();
     }
   }
 
@@ -119,6 +143,40 @@ class _SignUpPageState extends State<SignUpPage> {
               },
             ),
             const SizedBox(height: 16),
+            for (final (controller, label, icon, limit) in [
+              (_phone, 'Phone number', Icons.phone_outlined, 24),
+              (_country, 'Country', Icons.public, 100),
+              (
+                _career,
+                'Current education or career',
+                Icons.school_outlined,
+                200,
+              ),
+            ]) ...[
+              TextFormField(
+                controller: controller,
+                keyboardType: controller == _phone
+                    ? TextInputType.phone
+                    : TextInputType.text,
+                textInputAction: TextInputAction.next,
+                maxLength: limit,
+                decoration: InputDecoration(
+                  labelText: label,
+                  prefixIcon: Icon(icon),
+                  counterText: '',
+                ),
+                validator: (value) {
+                  final input = value?.trim() ?? '';
+                  if (input.length < 2) return '$label is required.';
+                  if (controller == _phone &&
+                      !RegExp(r'^\+?[0-9][0-9 ()-]{5,22}$').hasMatch(input)) {
+                    return 'Enter a valid phone number.';
+                  }
+                  return null;
+                },
+              ),
+              const SizedBox(height: 16),
+            ],
             TextFormField(
               controller: _password,
               obscureText: _obscurePassword,

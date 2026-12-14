@@ -1,6 +1,7 @@
 /** HTTP clients for the catalogue and authentication APIs. */
 
 import 'dart:convert';
+import 'dart:typed_data';
 
 import 'package:http/http.dart' as http;
 
@@ -47,67 +48,136 @@ String _errorMessage(http.Response response) {
   }
   final message = data['message'];
   if (message is String && message.trim().isNotEmpty) return message;
-  if (response.statusCode == 401) return 'Your session is invalid or has expired. Please sign in again.';
-  if (response.statusCode == 409) return 'An account with this email already exists.';
-  if (response.statusCode == 429) return 'Too many attempts. Please wait a moment and try again.';
+  if (response.statusCode == 401) {
+    return 'Your session is invalid or has expired. Please sign in again.';
+  }
+  if (response.statusCode == 409) {
+    return 'An account with this email already exists.';
+  }
+  if (response.statusCode == 429) {
+    return 'Too many attempts. Please wait a moment and try again.';
+  }
   return 'Request failed (${response.statusCode}). Please try again.';
 }
 
 class AuthService {
+  Future<void> logout(String token) async {
+    await PortalApi(token).request('/auth/logout', body: {});
+  }
+
+  Future<void> resetPassword(
+    String email,
+    String oldPassword,
+    String newPassword,
+  ) async {
+    await PortalApi('').request(
+      '/auth/reset-password',
+      body: {
+        'email': email.trim(),
+        'password': oldPassword,
+        'new_password': newPassword,
+      },
+    );
+  }
+
   Future<AuthResult> signUp({
     required String fullName,
+    required String phone,
+    required String country,
+    required String career,
     required String email,
     required String password,
   }) async {
     final response = await http.post(
       _apiUri('/api/auth/signup'),
-      headers: const {'Content-Type': 'application/json', 'Accept': 'application/json'},
+      headers: const {
+        'Content-Type': 'application/json',
+        'Accept': 'application/json',
+      },
       body: jsonEncode({
         'full_name': fullName,
+        'phone_number': phone,
+        'country': country,
+        'education_or_career': career,
         'email': email,
         'password': password,
       }),
     );
     if (response.statusCode != 201 && response.statusCode != 200) {
-      throw ApiException(_errorMessage(response), statusCode: response.statusCode);
+      throw ApiException(
+        _errorMessage(response),
+        statusCode: response.statusCode,
+      );
     }
     final data = _decodeObject(response);
     final token = data['access_token']?.toString();
     final user = data['user'];
     if (token == null || token.isEmpty || user is! Map) {
-      throw const ApiException('The server did not return a complete sign-in response.', statusCode: 502);
+      throw const ApiException(
+        'The server did not return a complete sign-in response.',
+        statusCode: 502,
+      );
     }
-    return AuthResult(accessToken: token, user: User.fromJson(Map<String, dynamic>.from(user)));
+    return AuthResult(
+      accessToken: token,
+      user: User.fromJson(Map<String, dynamic>.from(user)),
+    );
   }
 
-  Future<AuthResult> signIn({required String email, required String password}) async {
+  Future<AuthResult> signIn({
+    required String email,
+    required String password,
+  }) async {
     final response = await http.post(
       _apiUri('/api/auth/signin'),
-      headers: const {'Content-Type': 'application/json', 'Accept': 'application/json'},
+      headers: const {
+        'Content-Type': 'application/json',
+        'Accept': 'application/json',
+      },
       body: jsonEncode({'email': email, 'password': password}),
     );
     if (response.statusCode != 200) {
-      throw ApiException(_errorMessage(response), statusCode: response.statusCode);
+      throw ApiException(
+        _errorMessage(response),
+        statusCode: response.statusCode,
+      );
     }
     final data = _decodeObject(response);
     final token = data['access_token']?.toString();
     final user = data['user'];
     if (token == null || token.isEmpty || user is! Map) {
-      throw const ApiException('The server did not return a complete sign-in response.', statusCode: 502);
+      throw const ApiException(
+        'The server did not return a complete sign-in response.',
+        statusCode: 502,
+      );
     }
-    return AuthResult(accessToken: token, user: User.fromJson(Map<String, dynamic>.from(user)));
+    return AuthResult(
+      accessToken: token,
+      user: User.fromJson(Map<String, dynamic>.from(user)),
+    );
   }
 
   Future<User> me(String accessToken) async {
     final response = await http.get(
       _apiUri('/api/auth/me'),
-      headers: {'Authorization': 'Bearer $accessToken', 'Accept': 'application/json'},
+      headers: {
+        'Authorization': 'Bearer $accessToken',
+        'Accept': 'application/json',
+      },
     );
     if (response.statusCode != 200) {
-      throw ApiException(_errorMessage(response), statusCode: response.statusCode);
+      throw ApiException(
+        _errorMessage(response),
+        statusCode: response.statusCode,
+      );
     }
     final data = _decodeObject(response);
-    if (data.isEmpty) throw const ApiException('The server returned an empty profile.', statusCode: 502);
+    if (data.isEmpty) {
+      throw const ApiException(
+        'The server returned an empty profile.',
+        statusCode: 502,
+      );
+    }
     return User.fromJson(data);
   }
 }
@@ -119,22 +189,82 @@ class CourseService {
       headers: const {'Accept': 'application/json'},
     );
     if (response.statusCode != 200) {
-      throw ApiException(_errorMessage(response), statusCode: response.statusCode);
+      throw ApiException(
+        _errorMessage(response),
+        statusCode: response.statusCode,
+      );
     }
-    if (response.body.isEmpty) throw const ApiException('The course catalogue was empty.', statusCode: 502);
+    if (response.body.isEmpty) {
+      throw const ApiException(
+        'The course catalogue was empty.',
+        statusCode: 502,
+      );
+    }
     try {
       final decoded = jsonDecode(response.body);
       final rawItems = decoded is Map && decoded['items'] is List
           ? decoded['items'] as List
           : decoded is List
-              ? decoded
-              : const <dynamic>[];
+          ? decoded
+          : const <dynamic>[];
       return rawItems
           .whereType<Map>()
           .map((item) => Course.fromJson(Map<String, dynamic>.from(item)))
           .toList();
     } catch (formatError) {
-      throw ApiException('The course catalogue could not be read.', statusCode: 502);
+      throw ApiException(
+        'The course catalogue could not be read.',
+        statusCode: 502,
+      );
     }
   }
+}
+
+class PortalApi {
+  const PortalApi(this.token);
+  final String token;
+
+  Future<http.Response> _send(
+    String path,
+    String method,
+    Map<String, dynamic>? body,
+  ) async {
+    final req = http.Request(method, _apiUri('/api$path'));
+    if (token.isNotEmpty) req.headers['Authorization'] = 'Bearer $token';
+    if (body != null) {
+      req.headers['Content-Type'] = 'application/json';
+      req.body = jsonEncode(body);
+    }
+    try {
+      final res = await http.Response.fromStream(
+        await req.send().timeout(const Duration(seconds: 30)),
+      );
+      if (res.statusCode < 200 || res.statusCode >= 300) {
+        throw ApiException(_errorMessage(res), statusCode: res.statusCode);
+      }
+      return res;
+    } on ApiException {
+      rethrow;
+    } catch (_) {
+      throw const ApiException(
+        'Connection interrupted. Check your connection and try again.',
+      );
+    }
+  }
+
+  Future<Map<String, dynamic>> request(
+    String path, {
+    Map<String, dynamic>? body,
+    String? method,
+  }) async {
+    final res = await _send(
+      path,
+      method ?? (body == null ? 'GET' : 'POST'),
+      body,
+    );
+    return _decodeObject(res);
+  }
+
+  Future<Uint8List> image(String path) async =>
+      (await _send(path, 'GET', null)).bodyBytes;
 }

@@ -1,3 +1,2 @@
 FROM postgres:17-alpine
-
-COPY init/01_schema.sql /docker-entrypoint-initdb.d/10-init.sql
+COPY database_design/postgresql_database_design_v1/table.sql /docker-entrypoint-initdb.d/10-table.sql

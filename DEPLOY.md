@@ -27,7 +27,8 @@ Equivalent explicit command:
 docker compose up -d --build
 ```
 
-For production HTTPS, use `compose.production.yaml` and mount the real
-certificate; see `00_api_services_containers/00_nginx_proxy/README.md`. The
-default staging path is HTTP only on `studentportal.bynrobotics.com` /
-port 80.
+## Environment
+
+Set `APP_ENV=staging` for http://studentportal.romdynamics.com on port 80. For HTTPS, prepare the certificate files described in [the gateway guide](00_api_services_containers/00_nginx_proxy/README.md), set `APP_ENV=production`, then run the same `./deploy.sh` command. Both modes use the host's configured PostgreSQL volume. Use separate installations and credentials for real and test data.
+
+See [Phase 6 operations](PHASE6.md) for administrator setup, private receipt storage and mock testing.

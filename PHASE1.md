@@ -20,7 +20,7 @@ Container and Compose service names use the folder names from
 
 | Service / container | Port |
 | --- | --- |
-| `00_nginx_proxy` | host `80` and `18080` → container `80` |
+| `00_nginx_proxy` | staging HTTP `80` |
 | `01_postgres_sql_database` | internal `5432` |
 | `03_user_authentication` | internal `8000` |
 | `06_telegram_bot_monitoring_api_logs` | internal `8000` |
@@ -38,10 +38,7 @@ docker compose ps
 `deploy.sh` creates `.env` from `.env.example` when missing and builds images
 before starting, which avoids reusing old images after `git pull`.
 
-Gateway: `http://127.0.0.1:80` (also `http://127.0.0.1:18080`)
-
-The host Apache2 default page was occupying port 80. It was stopped so the
-phase 1 nginx can own `localhost:80`; `18080` remains available as an alias.
+The staging gateway listens on `http://127.0.0.1:80`. See [Phase 6](PHASE6.md) for the current setup.
 
 Auth endpoints:
 

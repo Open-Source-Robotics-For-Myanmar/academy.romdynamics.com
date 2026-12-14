@@ -25,7 +25,10 @@ class _HomePageState extends State<HomePage> {
   late final CourseService _coursesService;
   final ScrollController _scrollController = ScrollController();
   final List<Course> _courses = <Course>[];
-  final _anchors = {for (final item in _Destination.values) item: GlobalKey()};
+  final _anchors = {
+    for (final item in _Destination.values)
+      if (item != _Destination.wallet) item: GlobalKey(),
+  };
   _Destination _selected = _Destination.dashboard;
   final _search = TextEditingController();
 
@@ -103,6 +106,10 @@ class _HomePageState extends State<HomePage> {
   }
 
   void _scrollTo(_Destination item) {
+    if (item == _Destination.wallet) {
+      Navigator.pushNamed(context, '/wallet');
+      return;
+    }
     final target = _anchors[item]!.currentContext;
     if (target == null) return;
     FocusManager.instance.primaryFocus?.unfocus();
@@ -237,11 +244,7 @@ class _HomePageState extends State<HomePage> {
                         child: _howItWorks(),
                       ),
                       gap,
-                      KeyedSubtree(
-                        key: _anchors[_Destination.wallet],
-                        child: _accountSection(),
-                      ),
-                      gap,
+
                       KeyedSubtree(
                         key: _anchors[_Destination.support],
                         child: _contactFooter(),
@@ -533,58 +536,6 @@ class _HomePageState extends State<HomePage> {
           ),
         ],
       ),
-    );
-  }
-
-  Widget _accountSection() {
-    final auth = AuthScope.of(context);
-    final scheme = Theme.of(context).colorScheme;
-    final user = auth.user;
-    return _Section(
-      eyebrow: 'Student portal',
-      title: user == null
-          ? 'Your learning, your progress.'
-          : 'Welcome back, ${user.fullName}',
-      subtitle: user == null
-          ? 'Sign in to see your wallet and course progress.'
-          : 'Your wallet and course progress appear here after enrollment.',
-      child: user == null
-          ? Wrap(
-              spacing: AppSpacing.sm,
-              runSpacing: AppSpacing.sm,
-              children: [
-                FilledButton(
-                  onPressed: () => Navigator.pushNamed(context, '/sign-in'),
-                  child: const Text('Sign in'),
-                ),
-                OutlinedButton(
-                  onPressed: () => Navigator.pushNamed(context, '/sign-up'),
-                  child: const Text('Create account'),
-                ),
-              ],
-            )
-          : Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Row(
-                  children: [
-                    Avatar(user: user),
-                    const SizedBox(width: 12),
-                    Expanded(
-                      child: Text(
-                        user.email,
-                        style: TextStyle(color: scheme.onSurfaceVariant),
-                      ),
-                    ),
-                  ],
-                ),
-                TextButton.icon(
-                  onPressed: auth.signOut,
-                  icon: const Icon(Icons.logout_rounded),
-                  label: const Text('Sign out'),
-                ),
-              ],
-            ),
     );
   }
 

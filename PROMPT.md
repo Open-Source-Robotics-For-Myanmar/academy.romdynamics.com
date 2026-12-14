@@ -84,3 +84,39 @@ nginx proxy မှာ , staging testing အတွက် ၊ studentportal.romdyn
 port 80 နဲ့ ပဲ ssl မပါပဲနဲ့ http နဲ့ သွားပါဦးမယ်။ 
 
 production မှာတော့ learn.romdynamics.com နဲ့သွားပြီး https ssl 443 နဲ့သွားပါမယ်။ အာ့ဒီ setting ကို တစ်ချက်တည်းချိန်ထားလို့ရအောင်ပြင်ပေးပါလား
+
+
+
+-- Phase 6: 
+
+Wallet page ကိုသီးသန့်ခွဲထုတ်ပြီးပြပေးပါ။ animation ထည့်ပါ။ 
+
+Coin အမျိုးအစား က 
+Premium Credit Dingar အတိုကောက် (PCD) ဖြစ်ရပါမယ်။ 
+
+00_api_services_containers/01_postgres_sql_database မှာ database running ဖြစ်နေတဲ့အခါ အသုံးပြုနေတဲ့ sql file မတွေ့သေးပါဘူး။ 
+
+00_api_services_containers/01_postgres_sql_database/database_design/postgresql_database_design_v1/table.sql ကိုအသုံးပြုနေတယ်ဆိုပါက 
+
+login, logout, signup, တို့ကိုပြန်စစ်ပြီး၊ database နဲ့အလုပ်လုပ်နေသလားဆိုတာကို စစ်ဆေးပြီး database နဲ့ အလုပ်လုပ်နေအောင်ပြင်ဆင်ပါ။ 00_api_services_containers/03_user_authentication/README.md ဖတ်ပါ။ 
+
+01_student_landing_webapp
+
+
+-   00_api_services_containers/00_nginx_proxy
+-   00_api_services_containers/01_postgres_sql_database
+-   00_api_services_containers/02_courses
+-   00_api_services_containers/03_user_authentication
+-   00_api_services_containers/04_courses_payments
+-   00_api_services_containers/05_students_wallet
+-   00_api_services_containers/07_premium_credit_dingar
+-   00_api_services_containers/08_telegram_bot_monitoring_api_logs
+
+ဒီအပိုင်းတွေပြီးအောင်လုပ်ပါ။ လိုအပ်တဲ့အချက်အလက်များတောင်းခံပါ။ 
+
+
+00_api_services_containers/04_courses_payments/README.md ကိုလည်းဖတ်ပါ။ 
+
+payment သွင်းဖို့အတွက် သီးသန့် page ထပ်လုပ်ပေးပါ။ user က course တစ်ခုကို နှိပ်လိုက်တာနဲ့ course ရဲ့ အချက်အလက်များ နှင့် စျေးနူန်းကို ယူဆောင်ပြီး payment page ထဲကို ရောက်ရှိသွားမှာဖြစ်ပါတယ်။ 
+
+Pyament page ထဲကို တိုက်ရိုက်နှိပ်လို့မရအောင်လုပ်ထားပေးပါ။ course ကို ရွေးချယ်ပြီး ဝယ်ယူမှပဲ payment ထဲကိုသွားလို့ရရမယ်။ 

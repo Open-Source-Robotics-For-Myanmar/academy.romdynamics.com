@@ -1,0 +1,103 @@
+"""Only runs inside tests/phase6.py with disposable PostgreSQL and mock Telegram."""
+import base64
+import io
+import os
+import time
+import ssl
+import httpx
+import psycopg
+from PIL import Image
+
+client = httpx.Client(base_url="http://00_nginx_proxy/api/", timeout=20,
+                      headers={"Host":"studentportal.romdynamics.com"})
+
+
+def api(method, url, token="", status=200, **values):
+    headers = {"Authorization":"Bearer "+token} if token else {}
+    response = client.request(method,url,headers=headers,json=values or None)
+    assert response.status_code == status, (url,response.status_code,response.text[:160])
+    return response.json() if "json" in response.headers.get("content-type","") else response.content
+
+
+def push(i, action, payment, actor=77):
+    httpx.post("http://botmock:8000/push",json={"update_id":i,"callback_query":{
+        "from":{"id":actor},"message":{"chat":{"id":77},"message_id":17},
+        "id":str(i),"data":action+":"+payment}}).raise_for_status()
+    for _ in range(50):
+        events = httpx.post("http://botmock:8000/events").json()["result"]
+        if events.count("answerCallbackQuery") >= i:
+            return
+        time.sleep(.2)
+    raise AssertionError("Callback timeout")
+
+
+tls = ssl.create_default_context(cafile="/test-ca.pem")
+assert httpx.get("https://learn.romdynamics.com/api/pcd/rate",verify=tls).status_code == 200
+redirect = httpx.get("http://learn.romdynamics.com/api/courses/")
+assert redirect.status_code == 308 and redirect.headers["location"] == "https://learn.romdynamics.com/api/courses/"
+assert len(api("GET","courses/")["items"]) == 25
+assert api("GET","telegram-bot/health")["reviews"]
+api("GET","wallet/",status=401)
+profile = dict(phone_number="+95900000123",country="Myanmar",education_or_career="Engineering")
+details = dict(email="learner@example.test",password="Example-pass-1")
+token = api("POST","auth/signup",status=201,full_name="Learner",**profile,**details)["access_token"]
+api("POST","auth/signup",status=409,full_name="Learner",**profile,**details)
+api("POST","auth/password-help",status=202,email=details["email"],contact_via="phone")
+api("POST","auth/logout",token)
+api("GET","auth/me",token,status=401)
+token = api("POST","auth/signin",**details)["access_token"]
+api("POST","auth/reset-password",**details,new_password="Changed-Example")
+api("GET","auth/me",token,status=401)
+api("POST","auth/signin",status=401,**details)
+details["password"]="Changed-Example"
+token = api("POST","auth/signin",**details)["access_token"]
+other = api("POST","auth/signin",email="romdynamics@gmail.com",password="Example-test-1234")["access_token"]
+assert api("GET","auth/me",other)["role"] == "ADMIN"
+with psycopg.connect(os.environ["DATABASE_URL"]) as db:
+    assert db.execute('SELECT count(*) FROM "23_password_help_requests"').fetchone()[0] == 1
+    assert db.execute('SELECT country FROM "01_user_authentication_table" WHERE email=%s',(details["email"],)).fetchone()[0] == "Myanmar"
+    events = db.execute('SELECT event FROM "21_user_login_history_table"').fetchall()
+    assert all((e,) in events for e in ["SIGNUP","SIGNIN","SIGNIN_FAILED","LOGOUT","PASSWORD_RESET"])
+assert api("GET","wallet/",token)["balance"] == 0
+api("PUT","pcd/rate",token,status=403,mmk_per_pcd=10)
+selection = {"course_slug":"ai-crash-course","fee_index":0}
+api("POST","payments/checkout",status=401,**selection)
+api("POST","payments/checkout",token,status=422,amount_mmk=1,**selection)
+api("POST","payments/checkout",token,status=409,course_slug="ai-engineering",fee_index=0)
+quote = api("POST","payments/checkout",token,status=201,**selection)
+assert quote["amount_mmk"] == 500000 and float(quote["pcd"]) == 100
+pid = quote["id"]
+for i in [0,1]:
+    assert api("GET",f"payments/{pid}/info/{i}",token).startswith(b"\xff\xd8")
+api("GET",f"payments/{pid}/info/0",other,status=404)
+b = io.BytesIO()
+Image.new("RGB",(128,128)).save(b,"PNG")
+receipt = dict(transaction_id="TX-0001",screenshot=base64.b64encode(b.getvalue()).decode())
+api("POST",f"payments/{pid}/submit",token,status=422,transaction_id="ABC",screenshot="AAAA")
+api("POST",f"payments/{pid}/submit",other,status=404,**receipt)
+assert api("POST",f"payments/{pid}/submit",token,**receipt)["notified"]
+assert "sendPhoto" in httpx.post("http://botmock:8000/events").json()["result"]
+api("GET",f"payments/{pid}/receipt",token,status=403)
+assert api("GET",f"payments/{pid}/receipt",other).startswith(b"\xff\xd8")
+api("POST",f"wallet/reviews/{pid}",token,status=403,decision="APPROVED")
+api("POST",f"wallet/internal/telegram/{pid}",token,status=404,decision="APPROVED")
+api("PUT","pcd/rate",other,mmk_per_pcd=10000)
+push(1,"APPROVED",pid,actor=99)
+assert api("GET","wallet/",token)["balance"] == 0
+push(2,"APPROVED",pid)
+push(3,"APPROVED",pid)
+api("POST",f"wallet/reviews/{pid}",other,decision="APPROVED")
+assert float(api("GET","wallet/",token)["balance"]) == 100
+q = api("POST","payments/checkout",token,status=201,**selection)
+assert float(q["pcd"]) == 50
+api("POST",f"payments/{q['id']}/submit",token,status=409,**receipt)
+receipt["transaction_id"]="TX-0002"
+api("POST",f"payments/{q['id']}/submit",token,**receipt)
+push(4,"REJECTED",q["id"])
+assert float(api("GET","wallet/",token)["balance"]) == 100
+assert not api("GET","payments/pending",other)["items"]
+assert api("GET","wallet/",other)["balance"] == 0
+for i in range(5):
+    api("POST","auth/signin",status=401,email=details["email"],password="test-invalid")
+api("POST","auth/signin",status=429,**details)
+print("PASS: auth, account history, checkout, owner isolation, mock Telegram, approval, duplicate prevention, rejection, rate changes and PCD balance")

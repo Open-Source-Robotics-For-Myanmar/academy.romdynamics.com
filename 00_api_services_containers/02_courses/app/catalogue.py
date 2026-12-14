@@ -23,19 +23,8 @@ TABLE_SQL = Path(os.getenv("COURSE_TABLE_SQL", "/app/table.sql"))
 @asynccontextmanager
 async def lifespan(app):
     with psycopg.connect(DATABASE_URL, row_factory=dict_row) as conn:
-        conn.execute(
-            '''
-            CREATE TABLE IF NOT EXISTS "02_course_table" (
-                slug text PRIMARY KEY,
-                data jsonb NOT NULL,
-                created_at timestamptz NOT NULL DEFAULT now()
-            )
-            '''
-        )
-        if TABLE_SQL.exists():
-            conn.execute(TABLE_SQL.read_text(encoding="utf-8"))
-        else:
-            logging.warning("Course table SQL not found at %s", TABLE_SQL)
+        conn.execute("SELECT pg_advisory_xact_lock(602001)")
+        conn.execute(TABLE_SQL.read_text(encoding="utf-8"))
     yield
 
 

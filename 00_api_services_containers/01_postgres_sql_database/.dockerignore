@@ -1,0 +1,4 @@
+assets_storage
+database_backup
+*.pem
+**/*.xlsx

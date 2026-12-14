@@ -3,6 +3,7 @@
 import 'package:flutter/material.dart';
 
 import 'auth_controller.dart';
+import 'reset_page.dart';
 import 'widgets.dart';
 
 class SignInPage extends StatefulWidget {
@@ -31,12 +32,27 @@ class _SignInPageState extends State<SignInPage> {
   void didChangeDependencies() {
     super.didChangeDependencies();
     final auth = AuthScope.of(context);
-    if (auth.isAuthenticated && !_redirected) {
+    if (auth.isAuthenticated && !_submitting && !_redirected) {
       _redirected = true;
       WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (!mounted) return;
-        Navigator.of(context).pushReplacementNamed('/');
+        if (!mounted || ModalRoute.of(context)?.isCurrent != true) return;
+        _finish();
       });
+    }
+  }
+
+  void _finish() {
+    _redirected = true;
+    final nav = Navigator.of(context);
+    if (nav.canPop()) {
+      nav.popUntil(
+        (route) =>
+            route.isFirst ||
+            (route.settings.name != '/sign-in' &&
+                route.settings.name != '/sign-up'),
+      );
+    } else {
+      nav.pushReplacementNamed('/');
     }
   }
 
@@ -54,7 +70,7 @@ class _SignInPageState extends State<SignInPage> {
           content: Text('Welcome back, ${auth.user?.fullName ?? 'student'}'),
         ),
       );
-      Navigator.of(context).pushReplacementNamed('/');
+      _finish();
     }
   }
 
@@ -123,7 +139,20 @@ class _SignInPageState extends State<SignInPage> {
                 if (!busy) _submit();
               },
             ),
-            const SizedBox(height: 22),
+            Align(
+              alignment: Alignment.centerRight,
+              child: TextButton(
+                onPressed: busy
+                    ? null
+                    : () => Navigator.push(
+                        context,
+                        MaterialPageRoute<void>(
+                          builder: (_) => ResetPage(email: _email.text),
+                        ),
+                      ),
+                child: const Text('Change or recover password'),
+              ),
+            ),
             FilledButton.icon(
               onPressed: busy ? null : _submit,
               icon: busy

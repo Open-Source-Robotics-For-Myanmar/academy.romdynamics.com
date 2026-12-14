@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'auth_controller.dart';
 import 'design_system.dart';
 import 'models.dart';
+import 'payment_page.dart';
 import 'widgets.dart';
 
 class CourseDetailPage extends StatelessWidget {
@@ -143,7 +144,9 @@ class CourseDetailPage extends StatelessWidget {
                             Text('Enrollment', style: text.titleLarge),
                             const SizedBox(height: 8),
                             Text(
-                              'Enrollment is handled by the academy team. Sign in to start your request, or contact us directly if you need help with format, schedule, or fees.',
+                              course.isClosed || course.fees.isEmpty
+                                  ? 'Contact admissions for course availability and fees.'
+                                  : 'Select a course fee and sign in to pay. After the academy verifies your transfer, your wallet will show the approved PCD credit.',
                               style: text.bodyMedium?.copyWith(
                                 color: scheme.onSurfaceVariant,
                               ),
@@ -173,8 +176,28 @@ class CourseDetailPage extends StatelessWidget {
                                     ),
                                   )
                                 else
-                                  for (final fee in course.fees)
+                                  for (final (index, fee)
+                                      in course.fees.indexed) ...[
                                     _FeeRow(fee: fee),
+                                    if (!course.isClosed)
+                                      FilledButton.icon(
+                                        onPressed: () => startPayment(
+                                          context,
+                                          course,
+                                          index,
+                                        ),
+                                        icon: const Icon(
+                                          Icons.shopping_bag_outlined,
+                                        ),
+                                        label: Text(
+                                          auth.isAuthenticated
+                                              ? 'Buy course'
+                                              : 'Sign in to buy',
+                                        ),
+                                      ),
+                                    if (index < course.fees.length - 1)
+                                      const Divider(height: 24),
+                                  ],
                                 const SizedBox(height: 18),
                                 Row(
                                   children: [
@@ -199,42 +222,11 @@ class CourseDetailPage extends StatelessWidget {
                                   ],
                                 ),
                                 const SizedBox(height: 20),
-                                if (course.isClosed)
+                                if (course.isClosed || course.fees.isEmpty)
                                   OutlinedButton(
                                     onPressed: () =>
                                         _showEnrollmentNote(context),
                                     child: const Text('Contact admissions'),
-                                  )
-                                else if (auth.isAuthenticated &&
-                                    auth.user != null)
-                                  FilledButton.icon(
-                                    onPressed: () =>
-                                        _showEnrollmentNote(context),
-                                    icon: const Icon(Icons.send_outlined),
-                                    label: const Text(
-                                      'Start enrollment request',
-                                    ),
-                                  )
-                                else
-                                  Column(
-                                    children: [
-                                      FilledButton.icon(
-                                        onPressed: () =>
-                                            Navigator.of(context)
-                                                .pushNamed('/sign-in'),
-                                        icon: const Icon(Icons.login_outlined),
-                                        label: const Text('Sign in to enroll'),
-                                      ),
-                                      const SizedBox(height: 10),
-                                      TextButton(
-                                        onPressed: () =>
-                                            Navigator.of(context)
-                                                .pushNamed('/sign-up'),
-                                        child: const Text(
-                                          'Create a free account',
-                                        ),
-                                      ),
-                                    ],
                                   ),
                                 const SizedBox(height: 14),
                                 Text(

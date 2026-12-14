@@ -31,8 +31,9 @@ class Course {
         } else if (item is Map) {
           final map = Map<String, dynamic>.from(item);
           final name = map['name'] ?? map['module_name'] ?? map['title'];
-          if (name is String && name.trim().isNotEmpty)
+          if (name is String && name.trim().isNotEmpty) {
             modules.add(name.trim());
+          }
         }
       }
     }

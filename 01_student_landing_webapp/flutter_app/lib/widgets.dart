@@ -6,6 +6,14 @@ import 'design_system.dart';
 import 'course_art.dart';
 import 'models.dart';
 
+String pcdValue(Object? raw) {
+  final value = raw.toString();
+  if (!value.contains('.')) return value;
+  return value
+      .replaceFirst(RegExp(r'0+$'), '')
+      .replaceFirst(RegExp(r'\.$'), '');
+}
+
 String money(int value) {
   final digits = value.abs().toString();
   final buffer = StringBuffer();

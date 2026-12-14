@@ -1,61 +1,20 @@
-# nginx proxy (staging / production)
+# Student gateway
 
-This container is the public gateway. It renders one nginx config from a
-template based on `APP_ENV`, so the same image works for both environments.
+Set `APP_ENV` in the root `.env`, then run `./deploy.sh`. Compose selects the matching port and volume settings. The nginx entrypoint renders the matching server template.
 
-## Environments
+| APP_ENV | Public address | Ports |
+|---|---|---|
+| staging | http://studentportal.romdynamics.com | HTTP 80 only |
+| production | https://learn.romdynamics.com | HTTPS 443, HTTP 80 redirects to the fixed HTTPS host |
 
-| Environment | `APP_ENV` | Host | Port / scheme |
-| --- | --- | --- | --- |
-| Staging | `staging` (default) | `studentportal.bynrobotics.com` | HTTP 80 only |
-| Production | `production` | `learn.romdynamics.com` | HTTP 80 redirects to HTTPS 443 |
+Use test credentials and sample receipts on HTTP staging. Set DNS separately. Before production, install the server certificate chain and private key at `certs/learn.romdynamics.com/fullchain.pem` and `certs/learn.romdynamics.com/privkey.pem` or set `SSL_CERT_HOST` and `SSL_KEY_HOST` to their absolute paths. Production mounts them read-only and requires both files.
 
-The hostnames and certificate paths live in one place: `.env` (or the shell
-environment). The nginx templates themselves do not contain either hostname.
+From the repository root, check the port bindings without changing the running stack.
 
 ```bash
-# .env
-APP_ENV=staging
-STAGING_DOMAIN=studentportal.bynrobotics.com
-PRODUCTION_DOMAIN=learn.romdynamics.com
+docker compose config --quiet
+APP_ENV=production docker compose config --quiet
+curl -f -H 'Host: studentportal.romdynamics.com' http://localhost/api/pcd/rate
 ```
 
-For production, use `compose.production.yaml`, which selects `APP_ENV=production`,
-adds port 443, and mounts the certificate at the path the template expects.
-Either place the files at the default paths or point Compose at them:
-
-```bash
-# Default: ./certs/learn.romdynamics.com/fullchain.pem and privkey.pem
-docker compose -f compose.yaml -f compose.production.yaml up -d
-
-# Or with Let's Encrypt paths:
-SSL_CERT_HOST=/etc/letsencrypt/live/learn.romdynamics.com/fullchain.pem \
-SSL_KEY_HOST=/etc/letsencrypt/live/learn.romdynamics.com/privkey.pem \
-docker compose -f compose.yaml -f compose.production.yaml up -d
-```
-
-The container exits with a clear error if production is selected and either
-certificate file is missing, so a bad deploy fails before nginx starts.
-
-## Local staging check
-
-Add `studentportal.bynrobotics.com` to your hosts file, or use the container
-port directly with a `Host` header:
-
-```bash
-docker compose up -d
-curl -H 'Host: studentportal.bynrobotics.com' http://localhost/
-curl -H 'Host: studentportal.bynrobotics.com' http://localhost:18080/
-```
-
-## Production check
-
-```bash
-curl -I http://learn.romdynamics.com/          # expect 301 to https://
-curl -I https://learn.romdynamics.com/         # expect 200/302 from the app
-```
-
-The shared proxy routes are in `proxy_locations.conf`; the staging and
-production server blocks are `default-staging.conf.template` and
-`default-production.conf.template`. `entrypoint.sh` renders the selected
-template with `envsubst` and then starts nginx.
+`proxy_locations.conf` routes courses, authentication, payments, wallet and PCD requests. Only the Telegram health endpoint is public. The payment decision endpoint for Telegram is internal.

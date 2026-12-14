@@ -44,7 +44,9 @@ class AuthController extends ChangeNotifier {
         _accessToken = token;
         if (storedUser != null) {
           try {
-            _user = User.fromJson(Map<String, dynamic>.from(jsonDecode(storedUser) as Map));
+            _user = User.fromJson(
+              Map<String, dynamic>.from(jsonDecode(storedUser) as Map),
+            );
           } catch (_) {
             _user = null;
           }
@@ -73,10 +75,7 @@ class AuthController extends ChangeNotifier {
     }
   }
 
-  Future<void> signIn({
-    required String email,
-    required String password,
-  }) async {
+  Future<void> signIn({required String email, required String password}) async {
     _busy = true;
     _error = null;
     notifyListeners();
@@ -84,7 +83,9 @@ class AuthController extends ChangeNotifier {
       final result = await _service.signIn(email: email, password: password);
       await _saveSession(result);
     } catch (error) {
-      _error = error is ApiException ? error.message : 'Unable to sign in. Please try again.';
+      _error = error is ApiException
+          ? error.message
+          : 'Unable to sign in. Please try again.';
     } finally {
       _busy = false;
       notifyListeners();
@@ -93,6 +94,9 @@ class AuthController extends ChangeNotifier {
 
   Future<void> signUp({
     required String fullName,
+    required String phone,
+    required String country,
+    required String career,
     required String email,
     required String password,
   }) async {
@@ -102,19 +106,31 @@ class AuthController extends ChangeNotifier {
     try {
       final result = await _service.signUp(
         fullName: fullName,
+        phone: phone,
+        country: country,
+        career: career,
         email: email,
         password: password,
       );
       await _saveSession(result);
     } catch (error) {
-      _error = error is ApiException ? error.message : 'Unable to create an account. Please try again.';
+      _error = error is ApiException
+          ? error.message
+          : 'Unable to create an account. Please try again.';
     } finally {
       _busy = false;
       notifyListeners();
     }
   }
 
+  Future<void> resetPassword(
+    String email,
+    String oldPassword,
+    String newPassword,
+  ) => _service.resetPassword(email, oldPassword, newPassword);
+
   Future<void> signOut() async {
+    final token = _accessToken;
     _accessToken = null;
     _user = null;
     _error = null;
@@ -125,6 +141,17 @@ class AuthController extends ChangeNotifier {
       await prefs.remove(_userKey);
     } catch (_) {
       // Local state is already cleared; storage failure should not trap the user.
+    }
+    if (token != null) {
+      try {
+        await _service.logout(token);
+      } on ApiException catch (e) {
+        if (e.statusCode != 401 && !isAuthenticated) {
+          _error =
+              'Signed out locally. Server sign-out could not be confirmed.';
+          notifyListeners();
+        }
+      }
     }
   }
 

@@ -1,12 +1,126 @@
--- Phase 3 course catalogue: the single source of truth for the landing app.
--- 02_courses executes this file on startup, so the JSON catalogue is no longer
--- the source of course data. The table stores the API document per course slug.
+-- Applied by PostgreSQL on first initialization and by 02_courses on upgrades.
+-- Keep all migrations repeatable for existing volumes.
+
+CREATE TABLE IF NOT EXISTS "01_user_authentication_table" (
+    id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+    full_name text NOT NULL,
+    email text NOT NULL,
+    password_hash text,
+    google_id text,
+    role text NOT NULL DEFAULT 'STUDENT' CHECK (role IN ('STUDENT', 'ADMIN')),
+    is_active boolean NOT NULL DEFAULT TRUE,
+    email_verified_at timestamptz,
+    created_at timestamptz NOT NULL DEFAULT now(),
+    updated_at timestamptz NOT NULL DEFAULT now()
+);
+
+ALTER TABLE "01_user_authentication_table"
+    ADD COLUMN IF NOT EXISTS phone_number text,
+    ADD COLUMN IF NOT EXISTS country text,
+    ADD COLUMN IF NOT EXISTS education_or_career text;
+
+CREATE TABLE IF NOT EXISTS "23_password_help_requests" (
+    id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+    user_id bigint NOT NULL REFERENCES "01_user_authentication_table"(id),
+    contact_via text NOT NULL CHECK (contact_via IN ('phone','email')),
+    requested_at timestamptz NOT NULL DEFAULT now()
+);
+
+CREATE UNIQUE INDEX IF NOT EXISTS ux_01_user_authentication_email
+    ON "01_user_authentication_table" (lower(email));
+
+CREATE UNIQUE INDEX IF NOT EXISTS ux_01_user_authentication_google_id
+    ON "01_user_authentication_table" (google_id)
+    WHERE google_id IS NOT NULL;
+
+CREATE TABLE IF NOT EXISTS "21_user_login_history_table" (
+    id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+    user_id bigint REFERENCES "01_user_authentication_table"(id) ON DELETE SET NULL,
+    email text NOT NULL,
+    event text NOT NULL CHECK (event IN ('SIGNUP', 'SIGNUP_FAILED', 'SIGNIN', 'SIGNIN_FAILED')),
+    success boolean NOT NULL,
+    failure_reason text,
+    ip_address inet,
+    user_agent text,
+    created_at timestamptz NOT NULL DEFAULT now()
+);
+
+CREATE INDEX IF NOT EXISTS ix_21_user_login_history_email_created
+    ON "21_user_login_history_table" (email, created_at DESC);
+
+CREATE INDEX IF NOT EXISTS ix_21_user_login_history_user_created
+    ON "21_user_login_history_table" (user_id, created_at DESC);
+
+ALTER TABLE "21_user_login_history_table"
+    DROP CONSTRAINT IF EXISTS "21_user_login_history_table_event_check";
+ALTER TABLE "21_user_login_history_table"
+    ADD CONSTRAINT "21_user_login_history_table_event_check" CHECK (
+        event IN ('SIGNUP','SIGNUP_FAILED','SIGNIN','SIGNIN_FAILED','LOGOUT',
+                  'PASSWORD_RESET','PASSWORD_RESET_FAILED')
+    );
+
+CREATE TABLE IF NOT EXISTS "22_auth_sessions" (
+    id uuid PRIMARY KEY,
+    user_id bigint NOT NULL REFERENCES "01_user_authentication_table"(id) ON DELETE CASCADE,
+    expires_at timestamptz NOT NULL,
+    revoked_at timestamptz
+);
+CREATE INDEX IF NOT EXISTS active_session_user ON "22_auth_sessions"(user_id) WHERE revoked_at IS NULL;
 
 CREATE TABLE IF NOT EXISTS "02_course_table" (
     slug text PRIMARY KEY,
     data jsonb NOT NULL,
     created_at timestamptz NOT NULL DEFAULT now()
 );
+
+
+-- Rates are versioned. A checkout keeps the exact rate quoted to the student.
+CREATE TABLE IF NOT EXISTS "07_student_wallet_currency" (
+    id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+    mmk_per_pcd numeric(16,4) NOT NULL CHECK (mmk_per_pcd > 0),
+    set_by bigint REFERENCES "01_user_authentication_table"(id),
+    created_at timestamptz NOT NULL DEFAULT now()
+);
+
+INSERT INTO "07_student_wallet_currency"(mmk_per_pcd)
+SELECT 5000 WHERE NOT EXISTS (SELECT 1 FROM "07_student_wallet_currency");
+
+CREATE TABLE IF NOT EXISTS "04_courses_payment_table" (
+    id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+    user_id bigint NOT NULL REFERENCES "01_user_authentication_table"(id),
+    course_slug text NOT NULL REFERENCES "02_course_table"(slug),
+    course_title text NOT NULL,
+    fee jsonb NOT NULL,
+    amount_mmk bigint NOT NULL CHECK (amount_mmk > 0),
+    rate_id bigint NOT NULL REFERENCES "07_student_wallet_currency"(id),
+    pcd numeric(24,4) NOT NULL CHECK (pcd > 0),
+    transaction_id text,
+    screenshot_path text,
+    status text NOT NULL DEFAULT 'DRAFT' CHECK (status IN ('DRAFT','PENDING','APPROVED','REJECTED')),
+    created_at timestamptz NOT NULL DEFAULT now(),
+    submitted_at timestamptz,
+    CHECK (status = 'DRAFT' OR (transaction_id IS NOT NULL AND screenshot_path IS NOT NULL AND submitted_at IS NOT NULL))
+);
+CREATE UNIQUE INDEX IF NOT EXISTS payment_reference ON "04_courses_payment_table"(lower(transaction_id));
+CREATE INDEX IF NOT EXISTS payment_user ON "04_courses_payment_table"(user_id, submitted_at DESC);
+
+CREATE TABLE IF NOT EXISTS "05_admin_payment_approval_table" (
+    payment_id uuid PRIMARY KEY REFERENCES "04_courses_payment_table"(id),
+    admin_id bigint REFERENCES "01_user_authentication_table"(id),
+    telegram_user_id bigint,
+    CHECK (num_nonnulls(admin_id, telegram_user_id) = 1),
+    decision text NOT NULL CHECK (decision IN ('APPROVED','REJECTED')),
+    reviewed_at timestamptz NOT NULL DEFAULT now()
+);
+
+-- One credit per payment. Balance is the sum of posted ledger entries.
+CREATE TABLE IF NOT EXISTS "06_student_wallet_table" (
+    payment_id uuid PRIMARY KEY REFERENCES "04_courses_payment_table"(id),
+    user_id bigint NOT NULL REFERENCES "01_user_authentication_table"(id),
+    pcd numeric(24,4) NOT NULL CHECK (pcd > 0),
+    created_at timestamptz NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS wallet_student ON "06_student_wallet_table"(user_id, created_at DESC);
 
 -- 2025_Course Details_Flyer_v1.3.xlsx
 -- Individual flyers supply duration and fees (MMK). The sheet1 field preserves the overview listing.

@@ -1,3 +1,7 @@
+import 'dart:convert';
+
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -8,6 +12,7 @@ import 'package:romdynamics_landing/design_system.dart';
 import 'package:romdynamics_landing/course_detail_page.dart';
 import 'package:romdynamics_landing/models.dart';
 import 'package:romdynamics_landing/widgets.dart';
+import 'package:romdynamics_landing/wallet_page.dart';
 import 'package:romdynamics_landing/sign_in_page.dart';
 import 'package:romdynamics_landing/sign_up_page.dart';
 
@@ -32,6 +37,9 @@ class _FakeAuthService extends AuthService {
   @override
   Future<AuthResult> signUp({
     required String fullName,
+    required String phone,
+    required String country,
+    required String career,
     required String email,
     required String password,
   }) async {
@@ -167,6 +175,9 @@ void main() {
       ),
     );
 
+    await tester.ensureVisible(
+      find.widgetWithText(FilledButton, 'Create account'),
+    );
     await tester.tap(find.widgetWithText(FilledButton, 'Create account'));
     await tester.pump();
 
@@ -228,8 +239,14 @@ void main() {
 
     await tester.enterText(find.byType(TextFormField).at(0), 'New Student');
     await tester.enterText(find.byType(TextFormField).at(1), 'new@example.com');
-    await tester.enterText(find.byType(TextFormField).at(2), 'password123');
-    await tester.enterText(find.byType(TextFormField).at(3), 'password123');
+    await tester.enterText(find.byType(TextFormField).at(2), '+95912345678');
+    await tester.enterText(find.byType(TextFormField).at(3), 'Myanmar');
+    await tester.enterText(find.byType(TextFormField).at(4), 'Engineering');
+    await tester.enterText(find.byType(TextFormField).at(5), 'password123');
+    await tester.enterText(find.byType(TextFormField).at(6), 'password123');
+    await tester.ensureVisible(
+      find.widgetWithText(FilledButton, 'Create account'),
+    );
     await tester.tap(find.widgetWithText(FilledButton, 'Create account'));
     await tester.pumpAndSettle();
 
@@ -414,6 +431,10 @@ void main() {
         ),
         child: child!,
       ),
+      routes: {
+        '/wallet': (_) => const WalletPage(),
+        '/sign-in': (_) => const SignInPage(),
+      },
       home: page,
     ),
   );
@@ -495,36 +516,45 @@ void main() {
     },
   );
 
-  testWidgets('Desktop sidebar stays visible and jumps to all five sections', (
-    tester,
-  ) async {
-    tester.view.devicePixelRatio = 1;
-    tester.view.physicalSize = const Size(1440, 780);
-    addTearDown(tester.view.reset);
-    await tester.pumpWidget(
-      responsiveApp(
-        HomePage(coursesService: _FakeCourseService(_catalogCourses())),
-      ),
-    );
-    await tester.pumpAndSettle();
-    expect(find.byTooltip('Open menu'), findsNothing);
-    final dashboard = find.byKey(const ValueKey('menu-dashboard'));
-    final origin = tester.getTopLeft(dashboard);
-    for (final (name, title) in [
-      ('courses', 'Course catalogue'),
-      ('learning', 'From fundamentals to a working system.'),
-      ('wallet', 'Your learning, your progress.'),
-      ('support', 'Questions before you enroll?'),
-      ('dashboard', 'Learn by building the machines of tomorrow.'),
-    ]) {
-      final tile = find.byKey(ValueKey('menu-$name'));
-      await tester.tap(tile);
+  testWidgets(
+    'Desktop sidebar scrolls to sections and opens a dedicated wallet',
+    (tester) async {
+      tester.view.devicePixelRatio = 1;
+      tester.view.physicalSize = const Size(1440, 780);
+      addTearDown(tester.view.reset);
+      await tester.pumpWidget(
+        responsiveApp(
+          HomePage(coursesService: _FakeCourseService(_catalogCourses())),
+        ),
+      );
       await tester.pumpAndSettle();
-      expect(tester.widget<ListTile>(tile).selected, isTrue);
-      expect(tester.getTopLeft(dashboard), origin);
-      expect(tester.getCenter(find.text(title)).dy, inInclusiveRange(0, 780));
-    }
-  });
+      expect(find.byTooltip('Open menu'), findsNothing);
+      final dashboard = find.byKey(const ValueKey('menu-dashboard'));
+      final origin = tester.getTopLeft(dashboard);
+      for (final (name, title) in [
+        ('courses', 'Course catalogue'),
+        ('learning', 'From fundamentals to a working system.'),
+
+        ('support', 'Questions before you enroll?'),
+        ('dashboard', 'Learn by building the machines of tomorrow.'),
+      ]) {
+        final tile = find.byKey(ValueKey('menu-$name'));
+        await tester.tap(tile);
+        await tester.pumpAndSettle();
+        expect(tester.widget<ListTile>(tile).selected, isTrue);
+        expect(tester.getTopLeft(dashboard), origin);
+        expect(tester.getCenter(find.text(title)).dy, inInclusiveRange(0, 780));
+      }
+      await tester.tap(find.byKey(const ValueKey('menu-wallet')));
+      await tester.pumpAndSettle();
+      expect(find.byType(WalletPage), findsOneWidget);
+      expect(find.text('Premium Credit Dingar (PCD)'), findsOneWidget);
+      expect(find.byKey(const ValueKey('menu-dashboard')), findsNothing);
+      await tester.pageBack();
+      await tester.pumpAndSettle();
+      expect(dashboard, findsOneWidget);
+    },
+  );
 
   testWidgets(
     'Phone menu closes after navigating and remains reachable while scrolling',
@@ -621,4 +651,128 @@ void main() {
     expect(find.text('Name is required.'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
+
+  testWidgets(
+    'Buying requires sign-in and unavailable courses have no buy action',
+    (tester) async {
+      await tester.pumpWidget(
+        responsiveApp(CourseDetailPage(course: _catalogCourses().first)),
+      );
+      final buy = find.text('Sign in to buy');
+      expect(buy, findsNWidgets(2));
+      await tester.ensureVisible(buy.first);
+      await tester.tap(buy.first);
+      await tester.pumpAndSettle();
+      expect(find.byType(SignInPage), findsOneWidget);
+      expect(find.text('Submit for approval'), findsNothing);
+      await tester.pageBack();
+      await tester.pumpAndSettle();
+      await tester.pumpWidget(
+        responsiveApp(const CourseDetailPage(course: longCourse)),
+      );
+      expect(buy, findsNothing);
+      expect(find.text('Contact admissions'), findsOneWidget);
+    },
+  );
+
+  test('PCD formatting preserves whole credits and fractional units', () {
+    expect(pcdValue(0), '0');
+    expect(pcdValue(5000), '5000');
+    expect(pcdValue('100.0000'), '100');
+    expect(pcdValue('1.0250'), '1.025');
+  });
+
+  testWidgets('Wallet reads credits and status from the signed-in account', (
+    tester,
+  ) async {
+    SharedPreferences.setMockInitialValues({});
+    final auth = AuthController(_FakeAuthService());
+    await auth.signIn(email: 'test@example.com', password: 'test');
+    await http.runWithClient(
+      () async {
+        await tester.pumpWidget(
+          AuthScope(
+            controller: auth,
+            child: MaterialApp(
+              theme: AppTheme.light(),
+              home: const WalletPage(),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+        expect(find.text('100 PCD'), findsOneWidget);
+        expect(find.text('APPROVED'), findsOneWidget);
+        expect(find.text('1 PCD = 5000 MMK'), findsOneWidget);
+      },
+      () => MockClient((request) async {
+        expect(request.headers['Authorization'], 'Bearer test-token');
+        if (request.url.path == '/api/pcd/rate') {
+          return http.Response('{"rate":{"mmk_per_pcd":5000.0}}', 200);
+        }
+        return http.Response(
+          '{"balance":100.0,"transactions":[{"course_title":"AI Crash Course","amount_mmk":500000,"status":"APPROVED","submitted_at":"2026-01-01","credited":100}]}',
+          200,
+        );
+      }),
+    );
+  });
+
+  testWidgets(
+    'Sign-in resumes the selected fee with no client-supplied amount',
+    (tester) async {
+      SharedPreferences.setMockInitialValues({});
+      final requests = <String>[];
+      await http.runWithClient(
+        () async {
+          await tester.pumpWidget(
+            responsiveApp(CourseDetailPage(course: _catalogCourses().first)),
+          );
+          final buy = find.text('Sign in to buy').last;
+          await tester.ensureVisible(buy);
+          await tester.tap(buy);
+          await tester.pumpAndSettle();
+          await tester.enterText(
+            find.byType(TextFormField).first,
+            'test@example.com',
+          );
+          await tester.enterText(
+            find.byType(TextFormField).last,
+            'password123',
+          );
+          final submit = find.widgetWithText(FilledButton, 'Sign in');
+          await tester.ensureVisible(submit);
+          await tester.tap(submit);
+          await tester.pumpAndSettle();
+          expect(find.text('Course payment'), findsOneWidget);
+          expect(requests, [
+            '/api/payments/checkout',
+            '/api/payments/quote/info/0',
+            '/api/payments/quote/info/1',
+          ]);
+          expect(find.text('MMK 500,000 per month'), findsOneWidget);
+          expect(find.text('Submit for approval'), findsOneWidget);
+        },
+        () => MockClient((req) async {
+          requests.add(req.url.path);
+          expect(req.headers['Authorization'], 'Bearer test-token');
+          if (req.method == 'POST') {
+            expect(jsonDecode(req.body), {
+              'course_slug': 'robotics-engineering',
+              'fee_index': 1,
+            });
+            return http.Response(
+              '{"id":"quote","course_title":"Robotics","fee":{"mode":"Online live","basis":"month"},"amount_mmk":500000,"pcd":100,"mmk_per_pcd":5000}',
+              201,
+            );
+          }
+          return http.Response.bytes(
+            base64Decode(
+              'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=',
+            ),
+            200,
+          );
+        }),
+      );
+    },
+  );
 }

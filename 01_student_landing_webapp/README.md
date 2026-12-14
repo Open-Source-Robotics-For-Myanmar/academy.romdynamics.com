@@ -1,4 +1,4 @@
-# ROM Dynamics Learn — student landing (Phase 3)
+# ROM Dynamics Learn — student landing (Phase 6)
 
 Phase 3 turns the landing experience into a responsive Flutter Material 3
 application backed by PostgreSQL. The old hardcoded/static page is replaced by
@@ -14,16 +14,7 @@ the Flutter build in `public/`; `02_courses` is the only course data source.
 | `03_user_authentication` | Phase 1 sign-up/sign-in, JWT, login history, Telegram notification |
 | `00_nginx_proxy` | Public gateway; routes `/api/courses/` and `/api/auth/` to their services |
 
-`table.sql` is the single source of truth for course documents. It creates
-`02_course_table` and upserts four courses:
-
-- `robotics-engineering` — Professional Robotic Engineering Diploma
-- `robotics-developer` — Robotics Developer Class
-- `ai-crash-course` — AI Crash Course
-- `ai-engineering` — Professional AI Engineering Diploma (temporarily closed)
-
-The old hard-coded catalogue JSON has been removed. Course documents no longer
-contain the former lab brand or old source URLs.
+`table.sql` is the single source of truth for course documents. It contains the account, session, payment, review, wallet and rate schema and 25 course records. [Phase 6](../PHASE6.md) explains the payment and approval flow.
 
 ## Flutter app
 
@@ -34,19 +25,14 @@ contain the former lab brand or old source URLs.
   stays visible while the catalogue scrolls.
 - At 1000 logical pixels of usable width with normal text scaling, the menu
   becomes a persistent left sidebar. Enlarging text raises that threshold.
-- Dashboard, Courses, Learning path, Wallet and Support navigate to sections
-  on the same page. Wallet leads to the student account panel.
+- Wallet opens a separate animated PCD page. The other sidebar actions scroll to their sections.
 
 The catalogue is loaded from `/api/courses/`; authentication from
 `/api/auth/signup`, `/api/auth/signin` and `/api/auth/me`. The API base is
 relative, so the app works behind the nginx gateway. A token is persisted with
 `shared_preferences` and restored on startup.
 
-Sign-up and sign-in are functional against `03_user_authentication`. After a
-successful sign-in the app returns to the catalogue and shows the signed-in
-student. Course detail pages show fees, modules and availability; enrollment is
-handled by the academy team, so the app starts an enrollment request/contact
-flow rather than pretending a payment or seat was booked.
+Sign-in returns students to their selected fee. Payment has no named route or menu item. Open course details and choose a fee to continue. Approvals and rate management are available to administrators in Wallet.
 
 ### Responsive architecture
 
@@ -76,44 +62,15 @@ responsive layout tests at the same three widths.
 
 ## Build and run
 
-From the repository root:
-
-```bash
-cd 01_student_landing_webapp
-./build.sh
-```
-
-`build.sh` runs `flutter build web --release` and copies `flutter_app/build/web`
-into `public/`.cd ../..
-docker compose build 01_student_landing_webapp
-docker compose up -d 01_student_landing_webapp
-```
-
-The Dockerfile serves `public/`; `public/` is the generated Flutter web output.
-If you change Flutter code, rebuild `public/` with `flutter build web` and copy
-`flutter_app/build/web/*` into `public/`, or update the Dockerfile to build the
-Flutter app in a multi-stage image.
-
-Direct preview: `http://localhost:8080/` (or through the gateway at
-`http://localhost/` / `http://localhost:18080/`).
-
-## Checks
+From the repository root, run the following commands.
 
 ```bash
 cd 01_student_landing_webapp/flutter_app
-flutter analyze
 flutter test
-
-curl -sS http://localhost/api/courses/ | head -c 500
-curl -sS http://localhost/api/auth/health
+cd ..
+./build.sh
+cd ..
+./deploy.sh
 ```
 
-`flutter analyze` reports no errors or warnings; the remaining lines are
-info-level style suggestions from the Flutter SDK.
-
-## Status note
-
-`07_premium_credit_dingar` still contains only its Dockerfile/README in this
-workspace; there is no runnable balance API. The wallet panel explains ROM
-points/premium credits and prompts sign-in rather than calling a live balance.
-`02_courses` and PostgreSQL are live and are the catalogue source.
+Use the gateway at `http://localhost/` in staging. The student container serves the generated Flutter files from `public/` on the internal network.
