@@ -35,6 +35,13 @@ services:
       timeout: 3s
       retries: 10
       start_period: 30s
+    # The student image's nginx resolves 02_courses/03_user_authentication at
+    # startup, so those services must be healthy before 01 can stay up.
+    depends_on:
+      02_courses:
+        condition: service_healthy
+      03_user_authentication:
+        condition: service_healthy
     restart: unless-stopped
 
   01_postgres_sql_database:
