@@ -1,0 +1,13 @@
+services:
+  00_nginx_proxy:
+    ports:
+      - "80:80"
+      - "443:443"
+    environment:
+      APP_ENV: production
+      PRODUCTION_DOMAIN: ${PRODUCTION_DOMAIN:-learn.romdynamics.com}
+      SSL_CERT: /etc/ssl/certs/learn.romdynamics.com.crt
+      SSL_KEY: /etc/ssl/private/learn.romdynamics.com.key
+    volumes:
+      - ${SSL_CERT_HOST:-./certs/learn.romdynamics.com/fullchain.pem}:/etc/ssl/certs/learn.romdynamics.com.crt:ro
+      - ${SSL_KEY_HOST:-./certs/learn.romdynamics.com/privkey.pem}:/etc/ssl/private/learn.romdynamics.com.key:ro

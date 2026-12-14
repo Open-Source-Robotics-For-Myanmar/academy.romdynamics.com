@@ -1,0 +1,11 @@
+# Staging: plain HTTP on port 80 only.
+# Rendered by entrypoint.sh when APP_ENV=staging.
+
+server {
+    listen 80;
+    server_name ${STAGING_DOMAIN} localhost _;
+    server_tokens off;
+    client_max_body_size 10m;
+
+    include /opt/nginx/proxy_locations.conf;
+}
