@@ -15,5 +15,9 @@ else
 fi
 
 echo "==> Building images and starting the stack"
-"${DC[@]}" up -d --build
+if "${DC[@]}" up --help 2>/dev/null | grep -q -- '--wait'; then
+    "${DC[@]}" up -d --build --wait --wait-timeout 180
+else
+    "${DC[@]}" up -d --build
+fi
 "${DC[@]}" ps
