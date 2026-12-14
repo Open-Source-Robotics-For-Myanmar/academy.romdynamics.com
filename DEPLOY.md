@@ -36,4 +36,8 @@ For development on a machine without domain or DNS setup, run
 nginx site; use `http://localhost` on that machine or `http://<machine-ip>` from
 another device. Set `DEV_HTTP_PORT` in `.env` if port 80 is already occupied.
 
+For a staging server, run `./deploy_staging_server.sh`. It selects the staging
+nginx config and HTTP port 80 regardless of the existing `APP_ENV` value in
+`.env`.
+
 See [Phase 6 operations](PHASE6.md) for administrator setup, private receipt storage and mock testing.

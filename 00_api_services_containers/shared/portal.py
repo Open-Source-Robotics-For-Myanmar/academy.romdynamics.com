@@ -1,4 +1,4 @@
-"""Common dependencies for checkout, wallet and PCD services."""
+"""Shared dependencies for the student portal APIs."""
 import logging
 import os
 

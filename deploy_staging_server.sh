@@ -3,6 +3,8 @@ set -euo pipefail
 
 cd "$(dirname "$0")"
 
+export APP_ENV=staging
+
 if [ ! -f .env ]; then
     echo "Creating .env from .env.example"
     cp .env.example .env
@@ -11,7 +13,7 @@ fi
 if docker info >/dev/null 2>&1; then
     DC=(docker compose)
 else
-    DC=(sudo docker compose)
+    DC=(sudo env APP_ENV=staging docker compose)
 fi
 
 echo "==> Building images and starting the stack"
