@@ -14,7 +14,8 @@ x-portal: &portal
 services:
   00_nginx_proxy:
     build: ./00_api_services_containers/00_nginx_proxy
-    container_name: 00_nginx_proxy
+    image: romrobotics/academy:00_nginx_proxy
+    container_name: ${CONTAINER_PREFIX:-staging_}00_nginx_proxy
     extends:
       file: compose.${APP_ENV:-staging}.yaml
       service: 00_nginx_proxy
@@ -33,11 +34,16 @@ services:
         condition: service_healthy
       08_telegram_bot_monitoring_api_logs:
         condition: service_healthy
+      12_admin_managements_api:
+        condition: service_healthy
+      13_admin_postgres_sql_database:
+        condition: service_healthy
     restart: unless-stopped
 
   01_student_landing_webapp:
     build: ./01_student_landing_webapp
-    container_name: 01_student_landing_webapp
+    image: romrobotics/academy:01_student_landing_webapp
+    container_name: ${CONTAINER_PREFIX:-staging_}01_student_landing_webapp
     expose:
       - "8080"
     healthcheck:
@@ -55,9 +61,20 @@ services:
         condition: service_healthy
     restart: unless-stopped
 
+  02_admin_landing_webapp:
+    build: ./02_admin_landing_webapp
+    image: romrobotics/academy:02_admin_landing_webapp
+    container_name: ${CONTAINER_PREFIX:-staging_}02_admin_landing_webapp
+    # Only staging publishes the HTTP console on host port 8080.
+    extends:
+      file: compose.${APP_ENV:-staging}.yaml
+      service: 02_admin_landing_webapp
+    restart: unless-stopped
+
   01_postgres_sql_database:
     build: ./00_api_services_containers/01_postgres_sql_database
-    container_name: 01_postgres_sql_database
+    image: romrobotics/academy:01_postgres_sql_database
+    container_name: ${CONTAINER_PREFIX:-staging_}01_postgres_sql_database
     # pgAdmin host-port mapping is staging-only (see compose.staging.yaml).
     # Production and development resolve to an empty override, so 5432 is
     # never published outside the Compose network there.
@@ -80,7 +97,8 @@ services:
 
   02_courses:
     build: ./00_api_services_containers/02_courses
-    container_name: 02_courses
+    image: romrobotics/academy:02_courses
+    container_name: ${CONTAINER_PREFIX:-staging_}02_courses
     environment:
       COURSE_TABLE_SQL: /app/table.sql
       DATABASE_URL: *database-url
@@ -99,7 +117,8 @@ services:
 
   03_user_authentication:
     build: ./00_api_services_containers/03_user_authentication
-    container_name: 03_user_authentication
+    image: romrobotics/academy:03_user_authentication
+    container_name: ${CONTAINER_PREFIX:-staging_}03_user_authentication
     environment:
       DATABASE_URL: *database-url
       ADMIN_EMAIL: ${ADMIN_EMAIL:-romdynamics@gmail.com}
@@ -122,7 +141,8 @@ services:
   04_courses_payments:
     <<: *portal
     build: ./00_api_services_containers/04_courses_payments
-    container_name: 04_courses_payments
+    image: romrobotics/academy:04_courses_payments
+    container_name: ${CONTAINER_PREFIX:-staging_}04_courses_payments
     user: "${UPLOAD_UID:-1000}:${UPLOAD_GID:-1000}"
     volumes:
       - ./00_api_services_containers/shared/portal.py:/app/portal.py:ro
@@ -132,7 +152,8 @@ services:
   05_students_wallet:
     <<: *portal
     build: ./00_api_services_containers/05_students_wallet
-    container_name: 05_students_wallet
+    image: romrobotics/academy:05_students_wallet
+    container_name: ${CONTAINER_PREFIX:-staging_}05_students_wallet
     environment:
       DATABASE_URL: *database-url
       TELEGRAM_ADMIN_USER_CHAT_ID: ${TELEGRAM_ADMIN_USER_CHAT_ID:-}
@@ -140,11 +161,13 @@ services:
   07_premium_credit_dingar:
     <<: *portal
     build: ./00_api_services_containers/07_premium_credit_dingar
-    container_name: 07_premium_credit_dingar
+    image: romrobotics/academy:07_premium_credit_dingar
+    container_name: ${CONTAINER_PREFIX:-staging_}07_premium_credit_dingar
 
   08_telegram_bot_monitoring_api_logs:
     build: ./00_api_services_containers/08_telegram_bot_monitoring_api_logs
-    container_name: 08_telegram_bot_monitoring_api_logs
+    image: romrobotics/academy:08_telegram_bot_monitoring_api_logs
+    container_name: ${CONTAINER_PREFIX:-staging_}08_telegram_bot_monitoring_api_logs
     environment:
       TELEGRAM_ADMIN_USER_CHAT_ID: ${TELEGRAM_ADMIN_USER_CHAT_ID:-}
       TELEGRAM_BOT_TOKEN: ${TELEGRAM_BOT_TOKEN:-}
@@ -160,5 +183,42 @@ services:
       start_period: 60s
     restart: unless-stopped
 
+  12_admin_managements_api:
+    build: ./00_api_services_containers/12_admin_managements_api
+    image: romrobotics/academy:12_admin_managements_api
+    container_name: ${CONTAINER_PREFIX:-staging_}12_admin_managements_api
+    environment:
+      STUDENT_DATABASE_URL: *database-url
+      ADMIN_DATABASE_URL: postgresql://${ADMIN_POSTGRES_USER:-romdynamics_admin}:${ADMIN_POSTGRES_PASSWORD:-change-me}@13_admin_postgres_sql_database:5432/${ADMIN_POSTGRES_DB:-romdynamics_admin}
+      AUTH_SERVICE_URL: http://03_user_authentication:8000
+    volumes:
+      - phase1_admin_backups:/backups
+    depends_on:
+      01_postgres_sql_database:
+        condition: service_healthy
+      13_admin_postgres_sql_database:
+        condition: service_healthy
+    restart: unless-stopped
+
+  13_admin_postgres_sql_database:
+    build: ./00_api_services_containers/13_admin_postgres_sql_database
+    image: romrobotics/academy:13_admin_postgres_sql_database
+    container_name: ${CONTAINER_PREFIX:-staging_}13_admin_postgres_sql_database
+    environment:
+      POSTGRES_DB: ${ADMIN_POSTGRES_DB:-romdynamics_admin}
+      POSTGRES_USER: ${ADMIN_POSTGRES_USER:-romdynamics_admin}
+      POSTGRES_PASSWORD: ${ADMIN_POSTGRES_PASSWORD:-change-me}
+    volumes:
+      - phase1_admin_postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $$POSTGRES_USER -d $$POSTGRES_DB"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+      start_period: 5s
+    restart: unless-stopped
+
 volumes:
   phase1_postgres_data:
+  phase1_admin_postgres_data:
+  phase1_admin_backups:

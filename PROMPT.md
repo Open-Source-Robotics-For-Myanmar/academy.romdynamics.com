@@ -120,3 +120,10 @@ login, logout, signup, တို့ကိုပြန်စစ်ပြီး၊
 payment သွင်းဖို့အတွက် သီးသန့် page ထပ်လုပ်ပေးပါ။ user က course တစ်ခုကို နှိပ်လိုက်တာနဲ့ course ရဲ့ အချက်အလက်များ နှင့် စျေးနူန်းကို ယူဆောင်ပြီး payment page ထဲကို ရောက်ရှိသွားမှာဖြစ်ပါတယ်။ 
 
 Pyament page ထဲကို တိုက်ရိုက်နှိပ်လို့မရအောင်လုပ်ထားပေးပါ။ course ကို ရွေးချယ်ပြီး ဝယ်ယူမှပဲ payment ထဲကိုသွားလို့ရရမယ်။ 
+
+
+
+Phase 7 : 
+
+02_admin_landing_webapp/README.md ကိုဖတ်ပြီး 02_admin_landing_webapp ကိုစတင် implement လုပ်ပါ။ 
+ဒီ webapp သည် container တစ်လုံးအနေနဲ့ run နေရမှာဖြစ်ပါတယ်။ 

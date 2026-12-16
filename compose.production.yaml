@@ -20,3 +20,6 @@ services:
 
   # Intentionally empty: production never publishes PostgreSQL to the host.
   01_postgres_sql_database: {}
+
+  # The admin console will be exposed through a private tunnel in a later phase.
+  02_admin_landing_webapp: {}

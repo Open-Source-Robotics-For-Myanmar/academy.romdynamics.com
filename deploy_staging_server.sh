@@ -5,6 +5,7 @@ cd "$(dirname "$0")"
 
 export APP_ENV=staging
 export STAGING_DOMAIN=studentportal.bynrobotics.com
+export CONTAINER_PREFIX=staging_
 trap 'status=$?; echo "ERROR: staging deployment failed (exit ${status})." >&2; exit "$status"' ERR
 
 if [ ! -f .env ]; then
@@ -17,7 +18,7 @@ if docker info >/dev/null 2>&1; then
     DC=(docker compose)
     echo "Using Docker without sudo."
 else
-    DC=(sudo env APP_ENV=staging STAGING_DOMAIN=studentportal.bynrobotics.com docker compose)
+    DC=(sudo env APP_ENV=staging STAGING_DOMAIN=studentportal.bynrobotics.com CONTAINER_PREFIX=staging_ docker compose)
     echo "Using Docker with sudo."
 fi
 

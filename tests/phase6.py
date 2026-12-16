@@ -13,7 +13,9 @@ def run(certs):
         ["docker","compose","--env-file",".env.example","config","--format","json"],
         env={"PATH": os.environ["PATH"]}))
     services = config["services"]
-    config = {"services": services, "networks":{"default":{"internal":True}}}
+    volumes = config["volumes"]
+    config = {"services": services, "volumes": volumes,
+              "networks":{"default":{"internal":True}}}
     assert [p["published"] for p in services["00_nginx_proxy"]["ports"]] == ["80"]
     cert = certs / "certificate.pem"
     key = certs / "private.pem"

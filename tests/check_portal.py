@@ -100,4 +100,15 @@ assert api("GET","wallet/",other)["balance"] == 0
 for i in range(5):
     api("POST","auth/signin",status=401,email=details["email"],password="test-invalid")
 api("POST","auth/signin",status=429,**details)
-print("PASS: auth, account history, checkout, owner isolation, mock Telegram, approval, duplicate prevention, rejection, rate changes and PCD balance")
+
+# Phase 7: both databases can be backed up and restored from the admin console API.
+assert isinstance(api("GET","admin/backups",other)["items"], list)
+for database in ("student", "admin"):
+    made = api("POST","admin/backups",other,database=database)
+    assert made["database"] == database and made["name"].startswith(database + "-")
+    names = [item["name"] for item in api("GET","admin/backups",other)["items"]]
+    assert made["name"] in names
+    restored = api("POST",f"admin/backups/{made['name']}/restore",other,
+                   database=database,confirm=True)
+    assert restored["ok"] is True
+print("PASS: auth, account history, checkout, owner isolation, mock Telegram, approval, duplicate prevention, rejection, rate changes, PCD balance and both-database backup/restore")

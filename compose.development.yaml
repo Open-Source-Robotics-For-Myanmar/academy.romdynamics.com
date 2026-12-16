@@ -7,3 +7,6 @@ services:
 
   # Intentionally empty: the dev machine does not publish PostgreSQL.
   01_postgres_sql_database: {}
+
+  # Intentionally empty: reach the console on the Compose network only.
+  02_admin_landing_webapp: {}

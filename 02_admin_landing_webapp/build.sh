@@ -1,0 +1,22 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+PROJECT="$ROOT/flutter_app"
+IMAGE="${ANDROID_TOOLBOX_IMAGE:-romrobotics/android_app_builder:ubuntu22.04}"
+
+# Flutter SDK lives in the toolbox image; no host SDK is required.
+docker run --rm -i --network host \
+    -e TOOLBOX_IN_CONTAINER=1 \
+    -v "$PROJECT:/workspace" \
+    -v toolbox-pub:/home/mr_robot/.pub-cache \
+    "$IMAGE" bash -lc '
+        cd /workspace
+        flutter pub get
+        flutter build web --release --no-web-resources-cdn
+    '
+
+rm -rf "$ROOT/public"
+mkdir -p "$ROOT/public"
+cp -a "$PROJECT/build/web/." "$ROOT/public"
+printf 'Built Flutter web output into %s\n' "$ROOT/public"

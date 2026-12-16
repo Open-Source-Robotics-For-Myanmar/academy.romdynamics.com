@@ -1,3 +1,6 @@
 node_modules
 .next
 .env*
+flutter_app
+README*
+build.sh
