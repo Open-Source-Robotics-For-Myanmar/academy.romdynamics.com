@@ -40,4 +40,12 @@ For a staging server, run `./deploy_staging_server.sh`. It selects the staging
 nginx config for `studentportal.bynrobotics.com` on HTTP port 80, without SSL,
 regardless of the existing `APP_ENV` or `STAGING_DOMAIN` values in `.env`.
 
+To tear the staging stack down, run `./undeploy_staging_server.sh`. It removes
+the containers and the Compose network but keeps the named PostgreSQL volume,
+so a later deploy restores the same data. Use `--volumes` to delete that data
+(requires typing `DELETE` to confirm) and `--images` to drop the locally built
+images. Both scripts target the same Compose project name
+(`romdynamics-phase1`), so do not run the undeploy script on an installation
+that also hosts production containers.
+
 See [Phase 6 operations](PHASE6.md) for administrator setup, private receipt storage and mock testing.

@@ -135,8 +135,7 @@ services:
     container_name: 05_students_wallet
     environment:
       DATABASE_URL: *database-url
-      TELEGRAM_ADMIN_USER_ID: ${TELEGRAM_ADMIN_USER_ID:-}
-      TELEGRAM_REVIEW_SECRET: ${TELEGRAM_REVIEW_SECRET:-}
+      TELEGRAM_ADMIN_USER_CHAT_ID: ${TELEGRAM_ADMIN_USER_CHAT_ID:-}
 
   07_premium_credit_dingar:
     <<: *portal
@@ -147,10 +146,9 @@ services:
     build: ./00_api_services_containers/08_telegram_bot_monitoring_api_logs
     container_name: 08_telegram_bot_monitoring_api_logs
     environment:
-      TELEGRAM_ADMIN_USER_ID: ${TELEGRAM_ADMIN_USER_ID:-}
-      TELEGRAM_REVIEW_SECRET: ${TELEGRAM_REVIEW_SECRET:-}
+      TELEGRAM_ADMIN_USER_CHAT_ID: ${TELEGRAM_ADMIN_USER_CHAT_ID:-}
       TELEGRAM_BOT_TOKEN: ${TELEGRAM_BOT_TOKEN:-}
-      TELEGRAM_CHAT_ID: ${TELEGRAM_CHAT_ID:-}
+      TELEGRAM_GROUP_CHAT_ID: ${TELEGRAM_GROUP_CHAT_ID:-}
       TELEGRAM_API_BASE: ${TELEGRAM_API_BASE:-https://api.telegram.org}
     extra_hosts:
       - "host.docker.internal:host-gateway"

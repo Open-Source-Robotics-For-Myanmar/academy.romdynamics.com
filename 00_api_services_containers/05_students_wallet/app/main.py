@@ -1,9 +1,8 @@
 import os
-import secrets
 from uuid import UUID
 from typing import Literal
 
-from fastapi import Depends, Header, HTTPException
+from fastapi import Depends, HTTPException
 from pydantic import BaseModel
 from portal import admin, db, notify, service, student
 
@@ -26,6 +25,7 @@ def wallet(user=Depends(student)):
 
 class Review(BaseModel):
     decision: Literal["APPROVED", "REJECTED"]
+    telegram_user_id: int | None = None
 
 
 @app.post("/reviews/{payment_id}")
@@ -34,12 +34,15 @@ def review(payment_id: UUID, payload: Review, actor=Depends(admin)):
 
 
 @app.post("/internal/telegram/{payment_id}", include_in_schema=False)
-def telegram(payment_id: UUID, payload: Review, x_review_secret: str = Header("")):
-    expected = os.getenv("TELEGRAM_REVIEW_SECRET", "")
-    admin_id = os.getenv("TELEGRAM_ADMIN_USER_ID", "")
-    if not expected or not admin_id or not secrets.compare_digest(x_review_secret, expected):
+def telegram(payment_id: UUID, payload: Review):
+    admin_chat_ids = [v.strip() for v in
+                      os.getenv("TELEGRAM_ADMIN_USER_CHAT_ID", "").split(",") if v.strip()]
+    if not admin_chat_ids:
         raise HTTPException(403)
-    return decide(payment_id, payload.decision, None, int(admin_id))
+    if payload.telegram_user_id is not None and str(payload.telegram_user_id) not in admin_chat_ids:
+        raise HTTPException(403)
+    telegram_id = payload.telegram_user_id or int(admin_chat_ids[0])
+    return decide(payment_id, payload.decision, None, telegram_id)
 
 
 def decide(payment_id, decision, admin_id, telegram_id):

@@ -34,7 +34,7 @@ The prompt accepts a password of 12–72 bytes. The command refuses to overwrite
 
 ## Telegram
 
-The integration suite uses a disposable mock. For a live installation set `TELEGRAM_BOT_TOKEN`, `TELEGRAM_CHAT_ID`, `TELEGRAM_API_BASE=https://api.telegram.org`, and the numeric private `TELEGRAM_ADMIN_USER_ID` in `.env`. Set `TELEGRAM_REVIEW_SECRET` to a new random secret, for example with `openssl rand -hex 32`. Keep secrets out of Git. The administrator must start a private chat with the dedicated bot. The service uses long polling for callbacks. Do not run another update consumer or webhook on the same bot. Redeploy after changing configuration.
+The integration suite uses a disposable mock. For a live installation set `TELEGRAM_BOT_TOKEN`, `TELEGRAM_GROUP_CHAT_ID` (the group that receives notifications), `TELEGRAM_API_BASE=https://api.telegram.org`, and `TELEGRAM_ADMIN_USER_CHAT_ID` in `.env`. The latter is a comma-separated list of numeric private chat IDs allowed to approve payments (for example `123456789,987654321`). Payment review is bound to those user chat IDs only; there is no shared review secret. Keep the bot token out of Git. The administrator must start a private chat with the dedicated bot. The service uses long polling for callbacks. Do not run another update consumer or webhook on the same bot. Redeploy after changing configuration.
 
 When callback review is enabled, the receipt and decision buttons go to the configured private admin chat. Both the sender and chat must match. With callbacks disabled, the monitoring service requests manual review by text. A failed notification leaves the payment pending for administrator review in Wallet.
 

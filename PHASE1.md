@@ -60,8 +60,8 @@ Notification failure is logged but does not fail the authentication request.
 
 `.env` contains local development values. `TELEGRAM_API_BASE` points at a local
 mock Bot API on `http://host.docker.internal:18081` for this verification run.
-For a real Telegram bot, set `TELEGRAM_BOT_TOKEN` and `TELEGRAM_CHAT_ID` and
-point `TELEGRAM_API_BASE` at `https://api.telegram.org`.
+For a real Telegram bot, set `TELEGRAM_BOT_TOKEN` and `TELEGRAM_GROUP_CHAT_ID`
+and point `TELEGRAM_API_BASE` at `https://api.telegram.org`.
 
 Reset the phase 1 database with:
 

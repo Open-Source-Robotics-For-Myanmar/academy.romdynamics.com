@@ -44,9 +44,9 @@ def run(certs):
                            "command":["python","/tests/mock_telegram.py"]}
     telegram = services["08_telegram_bot_monitoring_api_logs"]
     telegram["environment"].update(TELEGRAM_API_BASE="http://botmock:8000",
-        TELEGRAM_CHAT_ID="77",TELEGRAM_BOT_TOKEN="test")
+        TELEGRAM_GROUP_CHAT_ID="77",TELEGRAM_BOT_TOKEN="test")
     for svc in [telegram,services["05_students_wallet"]]:
-        svc["environment"].update(TELEGRAM_ADMIN_USER_ID="77",TELEGRAM_REVIEW_SECRET="isolated-test")
+        svc["environment"].update(TELEGRAM_ADMIN_USER_CHAT_ID="77,88")
     with tempfile.NamedTemporaryFile(mode="w", suffix=".json") as f:
         json.dump(config, f)
         f.flush()
