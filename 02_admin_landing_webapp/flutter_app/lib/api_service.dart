@@ -180,6 +180,9 @@ class AdminApiService {
     return adminUsersFromJson(data);
   }
 
+  Future<UserDetail> userDetail(String id) async =>
+      UserDetail.fromJson(await _get('/api/admin/users/$id'));
+
   Future<void> setUserLocked(String id, bool locked) async {
     await _write('POST', '/api/admin/users/$id/lock',
         <String, bool>{'locked': locked});
@@ -202,9 +205,10 @@ class AdminApiService {
   Future<RateInfo> rate() async =>
       RateInfo.fromJson(await _get('/api/pcd/rate', auth: false));
 
-  /// Pending the dedicated admin auth backend (11_admin_authentication).
+  /// The gateway already routes /api/pcd/ to the rate service; its PUT accepts
+  /// the dedicated admin token through portal.admin's dual auth check.
   Future<void> setRate(double mmkPerPcd) async {
-    await _write('PUT', '/api/admin/pcd/rate',
+    await _write('PUT', '/api/pcd/rate',
         <String, double>{'mmk_per_pcd': mmkPerPcd});
   }
 

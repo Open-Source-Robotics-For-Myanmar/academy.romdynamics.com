@@ -7,6 +7,7 @@ import 'auth_controller.dart';
 import 'connecting_splash.dart';
 import 'design_system.dart';
 import 'home_page.dart';
+import 'profile_page.dart';
 import 'wallet_page.dart';
 import 'sign_in_page.dart';
 import 'sign_up_page.dart';
@@ -34,6 +35,7 @@ class ROMDynamicsApp extends StatelessWidget {
         routes: {
           '/': (_) => _LaunchScreen(authController: authController),
           '/wallet': (_) => const WalletPage(),
+          '/profile': (_) => const ProfilePage(),
           '/sign-in': (_) => const SignInPage(),
           '/sign-up': (_) => const SignUpPage(),
         },

@@ -141,4 +141,32 @@ saved = api("PUT","admin/courses/robotics-developer/outline",adm,outline=outline
 assert saved["ok"] is True and saved["total_videos"] == 305
 assert api("GET","admin/courses/robotics-developer/outline",adm)[
     "outline"]["total_videos"] == 305
-print("PASS: auth, account history, checkout, owner isolation, mock Telegram, approval, duplicate prevention, rejection, rate changes, PCD balance, dedicated admin auth, both-database backup/restore, .sql downloads and editable course outlines")
+
+# Phase 10 — profile edits require the current password and are audited.
+profile_before = api("GET","auth/profile",token)
+assert profile_before["email"] == details["email"]
+api("PUT","auth/profile",token,status=401,
+    full_name="Intruder",password="definitely-wrong")
+renamed = api("PUT","auth/profile",token,full_name="Renamed Learner",
+              icon="rocket",country="Myanmar",password=details["password"])
+assert renamed["fullName"] == "Renamed Learner" and renamed["icon"] == "rocket"
+changes = api("GET","auth/profile/changes",token)["items"]
+assert any(c["field"] == "full_name" and c["newValue"] == "Renamed Learner"
+           for c in changes)
+assert any(c["field"] == "icon" and c["newValue"] == "rocket" for c in changes)
+
+# Admin console sees and manages the same users/payments from the student database.
+summary = api("GET","admin/summary",adm)
+assert summary["users"] >= 1 and "activeSessions" in summary
+users = api("GET","admin/users",adm,q="learner")["items"]
+assert any(u["email"] == details["email"] for u in users)
+assert isinstance(api("GET","admin/payments",adm)["items"], list)
+student_id = next(u["id"] for u in users if u["email"] == details["email"])
+api("POST","admin/users/%s/approve" % student_id,adm,approved=True)
+detail = api("GET","admin/users/%s" % student_id,adm)
+assert detail["email"] == details["email"] and detail["fullName"] == "Renamed Learner"
+assert isinstance(detail["courses"], list) and detail["courses"]
+assert "wallet" in detail and isinstance(detail["logins"], list)
+assert any(c["field"] == "icon" for c in detail["changes"])
+
+print("PASS: profile audit, user/payment management, auth, account history, checkout, owner isolation, mock Telegram, approval, duplicate prevention, rejection, rate changes, PCD balance, dedicated admin auth, both-database backup/restore, .sql downloads and editable course outlines")

@@ -155,6 +155,18 @@ class AuthController extends ChangeNotifier {
     }
   }
 
+  /// Phase 10 — apply a saved profile to the in-memory and persisted user.
+  Future<void> applyProfile(User user) async {
+    _user = user;
+    notifyListeners();
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setString(_userKey, jsonEncode(user.toJson()));
+    } catch (_) {
+      // Cache failure must not undo a successful server-side change.
+    }
+  }
+
   Future<void> _saveSession(AuthResult result) async {
     _accessToken = result.accessToken;
     _user = result.user;

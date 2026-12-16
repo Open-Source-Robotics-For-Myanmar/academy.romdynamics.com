@@ -71,6 +71,12 @@ def require_admin(authorization: str | None = Header(None)) -> dict:
     return user
 
 
+def db_connect_student():
+    from psycopg import connect
+    from psycopg.rows import dict_row
+    return connect(DATABASES["student"], row_factory=dict_row)
+
+
 def connection_env(database: str) -> tuple[dict[str, str], str]:
     url = DATABASES.get(database, "")
     if not url:
@@ -323,3 +329,279 @@ def restore_backup(
         env,
     )
     return {"ok": True, "database": payload.database, "restored_from": name}
+
+
+# ---------------------------------------------------------------------------
+# User/payment management for the admin console (student portal database)
+# ---------------------------------------------------------------------------
+
+STUDENT_USERS = '"01_user_authentication_table"'
+STUDENT_PAYMENTS = '"04_courses_payment_table"'
+STUDENT_SESSIONS = '"22_auth_sessions"'
+PROFILE_CHANGES = '"24_user_profile_change_table"'
+
+
+@app.get("/summary")
+def summary(_admin=Depends(require_admin)):
+    with db_connect_student() as conn:
+        counts = conn.execute(f"""
+            SELECT
+              (SELECT count(*) FROM {STUDENT_USERS}) AS users,
+              (SELECT count(*) FROM {STUDENT_USERS} WHERE is_active) AS active,
+              (SELECT count(*) FROM {STUDENT_USERS} WHERE NOT is_active) AS locked,
+              (SELECT count(*) FROM {STUDENT_SESSIONS}
+                WHERE revoked_at IS NULL AND expires_at > now()) AS sessions,
+              (SELECT count(*) FROM {STUDENT_PAYMENTS} WHERE status='PENDING') AS pending,
+              (SELECT count(*) FROM {STUDENT_PAYMENTS} WHERE status='APPROVED') AS approved
+        """).fetchone()
+    return {
+        "users": counts["users"],
+        "activeUsers": counts["active"],
+        "lockedUsers": counts["locked"],
+        "pendingPayments": counts["pending"],
+        "approvedPayments": counts["approved"],
+        "activeSessions": counts["sessions"],
+    }
+
+
+@app.get("/users")
+def users(q: str = "", status: str = "all", _admin=Depends(require_admin)):
+    where = []
+    params: list[object] = []
+    if q:
+        where.append("(lower(u.email) LIKE %s OR lower(u.full_name) LIKE %s)")
+        params += [f"%{q.lower()}%", f"%{q.lower()}%"]
+    if status == "locked":
+        where.append("NOT u.is_active")
+    elif status == "active":
+        where.append("u.is_active")
+    elif status == "pending":
+        where.append("u.email_verified_at IS NULL")
+    clause = f"WHERE {' AND '.join(where)}" if where else ""
+    with db_connect_student() as conn:
+        rows = conn.execute(f"""
+            SELECT u.id,u.full_name,u.email,u.role,u.is_active,u.email_verified_at,
+                   u.icon,u.created_at,
+                   (SELECT max(s.expires_at) FROM {STUDENT_SESSIONS} s
+                     WHERE s.user_id=u.id AND s.revoked_at IS NULL AND s.expires_at>now())
+                   AS last_session
+            FROM {STUDENT_USERS} u {clause}
+            ORDER BY u.id DESC LIMIT 200
+        """, tuple(params)).fetchall()
+    return {
+        "items": [
+            {
+                "id": row["id"],
+                "fullName": row["full_name"],
+                "email": row["email"],
+                "role": row["role"],
+                "locked": not row["is_active"],
+                "approved": row["email_verified_at"] is not None,
+                "icon": row.get("icon"),
+                "lastSignIn": row["last_session"].isoformat() if row["last_session"] else None,
+                "createdAt": row["created_at"].isoformat() if row["created_at"] else None,
+            }
+            for row in rows
+        ]
+    }
+
+
+class LockRequest(BaseModel):
+    locked: bool
+
+
+class ApproveRequest(BaseModel):
+    approved: bool
+
+
+def audit_user_change(conn, user_id: int, field: str, old, new) -> None:
+    conn.execute(
+        f"""INSERT INTO {PROFILE_CHANGES}
+            (user_id,field,old_value,new_value,changed_by) VALUES (%s,%s,%s,%s,'ADMIN')""",
+        (user_id, field, str(old).lower() if old is not None else None,
+         str(new).lower() if new is not None else None),
+    )
+
+
+@app.post("/users/{user_id}/lock")
+def set_locked(user_id: int, payload: LockRequest, _admin=Depends(require_admin)):
+    with db_connect_student() as conn:
+        row = conn.execute(
+            f"SELECT id,is_active FROM {STUDENT_USERS} WHERE id=%s", (user_id,)
+        ).fetchone()
+        if not row:
+            raise HTTPException(404, "User not found.")
+        active = not payload.locked
+        if active != row["is_active"]:
+            conn.execute(
+                f"UPDATE {STUDENT_USERS} SET is_active=%s,updated_at=now() WHERE id=%s",
+                (active, user_id),
+            )
+            audit_user_change(conn, user_id, "is_active", row["is_active"], active)
+            if payload.locked:
+                conn.execute(
+                    'UPDATE "22_auth_sessions" SET revoked_at=now() '
+                    'WHERE user_id=%s AND revoked_at IS NULL', (user_id,)
+                )
+            conn.commit()
+    return {"ok": True, "locked": payload.locked}
+
+
+@app.post("/users/{user_id}/approve")
+def set_approved(user_id: int, payload: ApproveRequest, _admin=Depends(require_admin)):
+    with db_connect_student() as conn:
+        row = conn.execute(
+            f"SELECT id,email_verified_at FROM {STUDENT_USERS} WHERE id=%s", (user_id,)
+        ).fetchone()
+        if not row:
+            raise HTTPException(404, "User not found.")
+        verified = None if not payload.approved else (row["email_verified_at"] or datetime.now(timezone.utc))
+        if verified != row["email_verified_at"]:
+            conn.execute(
+                f"UPDATE {STUDENT_USERS} SET email_verified_at=%s,updated_at=now() WHERE id=%s",
+                (verified, user_id),
+            )
+            audit_user_change(conn, user_id, "email_verified_at",
+                              row["email_verified_at"], verified)
+            conn.commit()
+    return {"ok": True, "approved": payload.approved}
+
+
+@app.get("/payments")
+def payments(_admin=Depends(require_admin)):
+    with db_connect_student() as conn:
+        rows = conn.execute(f"""
+            SELECT p.id,u.email,p.amount_mmk,p.status,p.submitted_at,p.course_title
+            FROM {STUDENT_PAYMENTS} p
+            JOIN {STUDENT_USERS} u ON u.id=p.user_id
+            WHERE p.status<>'DRAFT'
+            ORDER BY p.submitted_at DESC NULLS LAST LIMIT 200
+        """).fetchall()
+    return {
+        "items": [
+            {
+                "id": str(row["id"]),
+                "user": row["email"],
+                "amount": row["amount_mmk"],
+                "status": row["status"],
+                "submittedAt": row["submitted_at"].isoformat() if row["submitted_at"] else None,
+                "course": row["course_title"],
+            }
+            for row in rows
+        ]
+    }
+
+
+class ReviewRequest(BaseModel):
+    decision: Literal["APPROVED", "REJECTED"]
+
+
+@app.post("/payments/{payment_id}/review")
+def review_payment(payment_id: str, payload: ReviewRequest,
+                   authorization: str | None = Header(None),
+                   _admin=Depends(require_admin)):
+    try:
+        with httpx.Client(timeout=10) as client:
+            response = client.post(
+                f"http://05_students_wallet:8000/reviews/{payment_id}",
+                headers={"Authorization": authorization or ""},
+                json={"decision": payload.decision},
+            )
+    except httpx.HTTPError:
+        raise HTTPException(502, "Wallet service unavailable.")
+    if response.status_code >= 400:
+        raise HTTPException(response.status_code, "Payment review was rejected.")
+    return {"ok": True}
+
+
+@app.get("/users/{user_id}")
+def user_detail(user_id: int, _admin=Depends(require_admin)):
+    with db_connect_student() as conn:
+        user = conn.execute(f"""
+            SELECT id,full_name,email,role,is_active,email_verified_at,
+                   phone_number,country,education_or_career,icon,
+                   created_at,updated_at
+            FROM {STUDENT_USERS} WHERE id=%s
+        """, (user_id,)).fetchone()
+        if not user:
+            raise HTTPException(404, "User not found.")
+        payments = conn.execute(f"""
+            SELECT id,course_slug,course_title,amount_mmk,pcd,status,
+                   transaction_id,submitted_at,created_at
+            FROM {STUDENT_PAYMENTS} WHERE user_id=%s AND status<>'DRAFT'
+            ORDER BY created_at DESC
+        """, (user_id,)).fetchall()
+        wallet = conn.execute(
+            'SELECT COALESCE(sum(pcd),0) AS balance, count(*) AS credits '
+            'FROM "06_student_wallet_table" WHERE user_id=%s', (user_id,)
+        ).fetchone()
+        logins = conn.execute(f"""
+            SELECT event,success,failure_reason,ip_address,created_at
+            FROM "21_user_login_history_table" WHERE user_id=%s
+            ORDER BY created_at DESC LIMIT 25
+        """, (user_id,)).fetchall()
+        changes = conn.execute(f"""
+            SELECT field,old_value,new_value,changed_by,changed_at
+            FROM {PROFILE_CHANGES} WHERE user_id=%s
+            ORDER BY changed_at DESC LIMIT 25
+        """, (user_id,)).fetchall()
+        sessions = conn.execute(f"""
+            SELECT count(*) AS n FROM {STUDENT_SESSIONS}
+            WHERE user_id=%s AND revoked_at IS NULL AND expires_at>now()
+        """, (user_id,)).fetchone()
+
+    def iso(value):
+        return value.isoformat() if value is not None else None
+
+    return {
+        "id": user["id"],
+        "fullName": user["full_name"],
+        "email": user["email"],
+        "role": user["role"],
+        "locked": not user["is_active"],
+        "approved": user["email_verified_at"] is not None,
+        "phoneNumber": user["phone_number"],
+        "country": user["country"],
+        "educationOrCareer": user["education_or_career"],
+        "icon": user["icon"],
+        "createdAt": iso(user["created_at"]),
+        "activeSessions": sessions["n"],
+        "wallet": {
+            "balance": float(wallet["balance"]),
+            "credits": wallet["credits"],
+        },
+        "courses": [
+            {
+                "paymentId": str(row["id"]),
+                "slug": row["course_slug"],
+                "title": row["course_title"],
+                "amountMmk": row["amount_mmk"],
+                "pcd": float(row["pcd"]),
+                "status": row["status"],
+                "transactionId": row["transaction_id"],
+                "submittedAt": iso(row["submitted_at"]),
+                "createdAt": iso(row["created_at"]),
+            }
+            for row in payments
+        ],
+        "logins": [
+            {
+                "event": row["event"],
+                "success": row["success"],
+                "reason": row["failure_reason"],
+                "ip": row["ip_address"],
+                "at": iso(row["created_at"]),
+            }
+            for row in logins
+        ],
+        "changes": [
+            {
+                "field": row["field"],
+                "oldValue": row["old_value"],
+                "newValue": row["new_value"],
+                "changedBy": row["changed_by"],
+                "at": iso(row["changed_at"]),
+            }
+            for row in changes
+        ],
+    }

@@ -163,6 +163,10 @@ class User {
     required this.role,
     required this.isActive,
     this.createdAt,
+    this.phoneNumber,
+    this.country,
+    this.educationOrCareer,
+    this.icon,
   });
 
   final int id;
@@ -171,6 +175,10 @@ class User {
   final String role;
   final bool isActive;
   final String? createdAt;
+  final String? phoneNumber;
+  final String? country;
+  final String? educationOrCareer;
+  final String? icon;
 
   factory User.fromJson(Map<String, dynamic> json) {
     final idRaw = json['id'] ?? json['user_id'];
@@ -187,6 +195,11 @@ class User {
           ? activeRaw
           : activeRaw?.toString().toLowerCase() == 'true',
       createdAt: (json['createdAt'] ?? json['created_at'])?.toString(),
+      phoneNumber: (json['phoneNumber'] ?? json['phone_number'])?.toString(),
+      country: json['country']?.toString(),
+      educationOrCareer:
+          (json['educationOrCareer'] ?? json['education_or_career'])?.toString(),
+      icon: json['icon']?.toString(),
     );
   }
 
@@ -197,6 +210,10 @@ class User {
     'role': role,
     'isActive': isActive,
     'createdAt': createdAt,
+    'phoneNumber': phoneNumber,
+    'country': country,
+    'educationOrCareer': educationOrCareer,
+    'icon': icon,
   };
 
   String get initials {
@@ -218,4 +235,28 @@ class AuthResult {
 
   final String accessToken;
   final User user;
+}
+
+class ProfileChange {
+  const ProfileChange({
+    required this.field,
+    required this.oldValue,
+    required this.newValue,
+    required this.changedBy,
+    required this.changedAt,
+  });
+
+  final String field;
+  final String? oldValue;
+  final String? newValue;
+  final String changedBy;
+  final String changedAt;
+
+  factory ProfileChange.fromJson(Map<String, dynamic> json) => ProfileChange(
+        field: json['field']?.toString() ?? '',
+        oldValue: json['oldValue']?.toString(),
+        newValue: json['newValue']?.toString(),
+        changedBy: json['changedBy']?.toString() ?? 'STUDENT',
+        changedAt: json['changedAt']?.toString() ?? '',
+      );
 }

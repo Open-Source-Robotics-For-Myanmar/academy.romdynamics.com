@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'design_system.dart';
 import 'course_art.dart';
 import 'models.dart';
+import 'profile_icons.dart';
 
 String pcdValue(Object? raw) {
   final value = raw.toString();
@@ -133,7 +134,10 @@ class Avatar extends StatelessWidget {
         border: Border.all(color: scheme.outlineVariant),
       ),
       alignment: Alignment.center,
-      child: Text(
+      child: user.icon != null && user.icon!.isNotEmpty
+          ? Icon(iconForName(user.icon), size: size * 0.55,
+              color: scheme.onPrimaryContainer)
+          : Text(
         user.initials,
         textScaler: TextScaler.noScaling,
         style: TextStyle(

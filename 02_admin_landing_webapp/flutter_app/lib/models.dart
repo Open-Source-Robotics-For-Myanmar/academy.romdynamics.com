@@ -15,6 +15,7 @@ class AdminSummary {
   final int lockedUsers;
   final int pendingPayments;
   final int approvedPayments;
+  final int activeSessions;
 
   const AdminSummary({
     this.users = 0,
@@ -22,6 +23,7 @@ class AdminSummary {
     this.lockedUsers = 0,
     this.pendingPayments = 0,
     this.approvedPayments = 0,
+    this.activeSessions = 0,
   });
 
   factory AdminSummary.fromJson(dynamic json) {
@@ -32,6 +34,7 @@ class AdminSummary {
       lockedUsers: _number(json['locked_users']),
       pendingPayments: _number(json['pending_payments']),
       approvedPayments: _number(json['approved_payments']),
+      activeSessions: _number(json['activeSessions'] ?? json['active_sessions']),
     );
   }
 }
@@ -217,3 +220,137 @@ List<AdminUser> adminUsersFromJson(dynamic data) =>
 
 List<PaymentRecord> paymentsFromJson(dynamic data) =>
     _rows(data, (item) => PaymentRecord.fromJson(item));
+
+class UserCourse {
+  const UserCourse({
+    required this.title,
+    required this.slug,
+    required this.status,
+    required this.amountMmk,
+    required this.pcd,
+    required this.transactionId,
+    required this.submittedAt,
+  });
+
+  final String title;
+  final String slug;
+  final String status;
+  final int amountMmk;
+  final double pcd;
+  final String? transactionId;
+  final String? submittedAt;
+
+  factory UserCourse.fromJson(dynamic json) {
+    final map = json is Map ? json : <dynamic, dynamic>{};
+    return UserCourse(
+      title: _text(map['title']),
+      slug: _text(map['slug']),
+      status: _text(map['status']),
+      amountMmk: _number(map['amountMmk']),
+      pcd: _decimal(map['pcd']),
+      transactionId: map['transactionId']?.toString(),
+      submittedAt: map['submittedAt']?.toString(),
+    );
+  }
+}
+
+class UserEvent {
+  const UserEvent({
+    required this.label,
+    required this.detail,
+    required this.at,
+  });
+
+  final String label;
+  final String detail;
+  final String? at;
+
+  factory UserEvent.fromJson(dynamic json, {required bool change}) {
+    final map = json is Map ? json : <dynamic, dynamic>{};
+    if (change) {
+      return UserEvent(
+        label: _text(map['field']),
+        detail: '${map['oldValue'] ?? '—'} → ${map['newValue'] ?? '—'} · ${_text(map['changedBy'])}',
+        at: map['at']?.toString(),
+      );
+    }
+    return UserEvent(
+      label: _text(map['event']),
+      detail: map['reason'] == null ? _text(map['ip']) : _text(map['reason']),
+      at: map['at']?.toString(),
+    );
+  }
+}
+
+class UserDetail {
+  const UserDetail({
+    required this.id,
+    required this.fullName,
+    required this.email,
+    required this.role,
+    required this.locked,
+    required this.approved,
+    required this.phoneNumber,
+    required this.country,
+    required this.educationOrCareer,
+    required this.icon,
+    required this.createdAt,
+    required this.activeSessions,
+    required this.walletBalance,
+    required this.walletCredits,
+    required this.courses,
+    required this.logins,
+    required this.changes,
+  });
+
+  final String id;
+  final String fullName;
+  final String email;
+  final String role;
+  final bool locked;
+  final bool approved;
+  final String? phoneNumber;
+  final String? country;
+  final String? educationOrCareer;
+  final String? icon;
+  final String? createdAt;
+  final int activeSessions;
+  final double walletBalance;
+  final int walletCredits;
+  final List<UserCourse> courses;
+  final List<UserEvent> logins;
+  final List<UserEvent> changes;
+
+  factory UserDetail.fromJson(dynamic json) {
+    final map = json is Map ? json : <dynamic, dynamic>{};
+    final wallet = map['wallet'] is Map ? map['wallet'] as Map : <dynamic, dynamic>{};
+    final rawCourses = map['courses'];
+    final rawLogins = map['logins'];
+    final rawChanges = map['changes'];
+    return UserDetail(
+      id: _text(map['id']),
+      fullName: _text(map['fullName']),
+      email: _text(map['email']),
+      role: _text(map['role']).isEmpty ? 'STUDENT' : _text(map['role']),
+      locked: _flag(map['locked']),
+      approved: _flag(map['approved']),
+      phoneNumber: map['phoneNumber']?.toString(),
+      country: map['country']?.toString(),
+      educationOrCareer: map['educationOrCareer']?.toString(),
+      icon: map['icon']?.toString(),
+      createdAt: map['createdAt']?.toString(),
+      activeSessions: _number(map['activeSessions']),
+      walletBalance: _decimal(wallet['balance']),
+      walletCredits: _number(wallet['credits']),
+      courses: rawCourses is List
+          ? rawCourses.map((v) => UserCourse.fromJson(v)).toList()
+          : <UserCourse>[],
+      logins: rawLogins is List
+          ? rawLogins.map((v) => UserEvent.fromJson(v, change: false)).toList()
+          : <UserEvent>[],
+      changes: rawChanges is List
+          ? rawChanges.map((v) => UserEvent.fromJson(v, change: true)).toList()
+          : <UserEvent>[],
+    );
+  }
+}

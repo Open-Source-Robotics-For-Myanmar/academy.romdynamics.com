@@ -92,6 +92,7 @@ class _DashboardPageState extends State<DashboardPage> {
     final metrics = <_Metric>[
       _Metric('Accounts', _summary.users, Icons.people_outline, 1),
       _Metric('Active', _summary.activeUsers, Icons.verified_user_outlined, 1),
+      _Metric('Signed in now', _summary.activeSessions, Icons.sensors_outlined, 1),
       _Metric('Locked', _summary.lockedUsers, Icons.lock_outline, 1),
       _Metric('Pending payments', _summary.pendingPayments,
           Icons.pending_actions_outlined, 2),

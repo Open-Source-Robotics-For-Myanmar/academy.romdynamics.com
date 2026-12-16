@@ -4,6 +4,7 @@ import '../api_service.dart';
 import '../design_system.dart';
 import '../models.dart';
 import '../widgets.dart';
+import 'user_detail_page.dart';
 
 class UsersPage extends StatefulWidget {
   final AdminApiService api;
@@ -180,6 +181,19 @@ class _UsersPageState extends State<UsersPage> {
                               Wrap(
                                 spacing: AdminSpace.sm,
                                 children: <Widget>[
+                                  OutlinedButton.icon(
+                                    onPressed: () => Navigator.of(context).push(
+                                      MaterialPageRoute<void>(
+                                        builder: (_) => UserDetailPage(
+                                          api: widget.api,
+                                          userId: user.id,
+                                          email: user.email,
+                                        ),
+                                      ),
+                                    ),
+                                    icon: const Icon(Icons.person_search_outlined),
+                                    label: const Text('Details'),
+                                  ),
                                   OutlinedButton(
                                     onPressed: () => _act(
                                       () => widget.api.setUserLocked(

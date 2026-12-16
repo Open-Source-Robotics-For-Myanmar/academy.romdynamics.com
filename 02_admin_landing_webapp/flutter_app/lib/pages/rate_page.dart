@@ -134,9 +134,8 @@ class _RatePageState extends State<RatePage> {
                     ),
                     const SizedBox(height: AdminSpace.sm),
                     const Text(
-                      'Saving requires the dedicated admin authentication '
-                      'service (11_admin_authentication), which is part of '
-                      'the next backend milestone.',
+                      'Saving goes through /api/pcd/rate and needs the '
+                      'dedicated admin token from 11_admin_authentication.',
                       style: TextStyle(fontSize: 12),
                     ),
                   ],

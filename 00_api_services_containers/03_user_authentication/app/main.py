@@ -27,6 +27,35 @@ app = FastAPI(title="ROM Dynamics Learn — auth", version="0.1.0", root_path="/
 
 USERS = '"01_user_authentication_table"'
 LOGIN_HISTORY = '"21_user_login_history_table"'
+PROFILE_CHANGES = '"24_user_profile_change_table"'
+
+
+def migrate_profile_schema() -> None:
+    """Applied on every start so existing volumes gain the profile columns."""
+    with db_connect() as conn:
+        conn.execute(
+            'ALTER TABLE "01_user_authentication_table" '
+            'ADD COLUMN IF NOT EXISTS icon text'
+        )
+        conn.execute(f"""
+            CREATE TABLE IF NOT EXISTS {PROFILE_CHANGES} (
+                id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+                user_id bigint NOT NULL REFERENCES {USERS}(id) ON DELETE CASCADE,
+                field text NOT NULL,
+                old_value text,
+                new_value text,
+                changed_by text NOT NULL DEFAULT 'STUDENT',
+                ip_address text,
+                user_agent text,
+                changed_at timestamptz NOT NULL DEFAULT now()
+            )
+        """)
+        conn.execute(
+            'CREATE INDEX IF NOT EXISTS profile_change_user '
+            f'ON {PROFILE_CHANGES}(user_id, changed_at DESC)'
+        )
+        conn.commit()
+
 
 
 class SignupRequest(BaseModel):
@@ -84,6 +113,9 @@ def db_connect():
     return connect(DATABASE_URL, row_factory=dict_row)
 
 
+migrate_profile_schema()
+
+
 def create_access_token(conn, user: dict[str, Any]) -> str:
     now = datetime.now(timezone.utc)
     session = uuid4()
@@ -109,6 +141,10 @@ def public_user(row: dict[str, Any]) -> dict[str, Any]:
         "role": row["role"],
         "isActive": row["is_active"],
         "createdAt": row["created_at"].isoformat() if row["created_at"] else None,
+        "phoneNumber": row.get("phone_number"),
+        "country": row.get("country"),
+        "educationOrCareer": row.get("education_or_career"),
+        "icon": row.get("icon"),
     }
 
 
@@ -360,3 +396,145 @@ def password_help(payload: HelpRequest):
                 notify_telegram("PASSWORD_HELP", {},
                     f"Password help #{request['id']} · student #{row['id']} · contact by {payload.contact_via}")
     return {"accepted": True}
+
+
+# ---------------------------------------------------------------------------
+# Phase 10 — self-service profile changes with password confirmation + audit
+# ---------------------------------------------------------------------------
+
+class ProfileUpdate(BaseModel):
+    password: str = Field(min_length=1, max_length=128)
+    full_name: str | None = Field(default=None, min_length=2, max_length=120)
+    email: str | None = Field(default=None, min_length=3, max_length=254)
+    phone_number: str | None = Field(default=None, max_length=30)
+    country: str | None = Field(default=None, max_length=100)
+    education_or_career: str | None = Field(default=None, max_length=200)
+    icon: str | None = Field(default=None, pattern=r"^[a-z0-9_]{1,60}$")
+    new_password: str | None = Field(default=None, min_length=8, max_length=72)
+
+    @field_validator("full_name", "country", "education_or_career", "phone_number")
+    @classmethod
+    def trim(cls, value: str | None) -> str | None:
+        return value.strip() if value is not None else None
+
+    @field_validator("email")
+    @classmethod
+    def normalize_email(cls, value: str | None) -> str | None:
+        if value is None:
+            return None
+        value = value.strip().lower()
+        if "@" not in value or value.startswith("@") or value.endswith("@"):
+            raise ValueError("A valid email address is required.")
+        return value
+
+
+PROFILE_FIELDS = {
+    "full_name": "full_name",
+    "email": "email",
+    "phone_number": "phone_number",
+    "country": "country",
+    "education_or_career": "education_or_career",
+    "icon": "icon",
+}
+
+
+@app.get("/profile")
+def profile(row=Depends(session)):
+    return public_user(row)
+
+
+@app.get("/profile/changes")
+def profile_changes(row=Depends(session)):
+    with db_connect() as conn:
+        rows = conn.execute(
+            f"""SELECT field,old_value,new_value,changed_by,changed_at
+                FROM {PROFILE_CHANGES} WHERE user_id=%s
+                ORDER BY changed_at DESC LIMIT 30""",
+            (row["id"],),
+        ).fetchall()
+    return {
+        "items": [
+            {
+                "field": item["field"],
+                "oldValue": item["old_value"],
+                "newValue": item["new_value"],
+                "changedBy": item["changed_by"],
+                "changedAt": item["changed_at"].isoformat(),
+            }
+            for item in rows
+        ]
+    }
+
+
+@app.put("/profile")
+def update_profile(payload: ProfileUpdate, request: Request, row=Depends(session)):
+    if not bcrypt.checkpw(payload.password.encode(), row["password_hash"].encode()):
+        raise HTTPException(401, "Current password is incorrect.")
+
+    wanted: dict[str, str] = {}
+    for field, column in PROFILE_FIELDS.items():
+        value = getattr(payload, field)
+        if value is None:
+            continue
+        current = row.get(column)
+        if current is None and value == "":
+            continue
+        if value != current:
+            wanted[column] = value
+
+    with db_connect() as conn:
+        if "email" in wanted:
+            taken = conn.execute(
+                f"SELECT id FROM {USERS} WHERE lower(email)=%s AND id<>%s",
+                (wanted["email"], row["id"]),
+            ).fetchone()
+            if taken:
+                raise HTTPException(409, "An account with this email already exists.")
+
+        for column, value in wanted.items():
+            conn.execute(
+                f"UPDATE {USERS} SET {column}=%s,updated_at=now() WHERE id=%s",
+                (value, row["id"]),
+            )
+            conn.execute(
+                f"""INSERT INTO {PROFILE_CHANGES}
+                    (user_id,field,old_value,new_value,changed_by,ip_address,user_agent)
+                    VALUES (%s,%s,%s,%s,'STUDENT',%s,%s)""",
+                (
+                    row["id"],
+                    column,
+                    str(row.get(column)) if row.get(column) is not None else None,
+                    value,
+                    request.client.host if request.client else None,
+                    (request.headers.get("user-agent") or "")[:500] or None,
+                ),
+            )
+
+        if payload.new_password:
+            hashed = bcrypt.hashpw(payload.new_password.encode(), bcrypt.gensalt()).decode()
+            conn.execute(
+                f"UPDATE {USERS} SET password_hash=%s,updated_at=now() WHERE id=%s",
+                (hashed, row["id"]),
+            )
+            conn.execute(
+                'UPDATE "22_auth_sessions" SET revoked_at=now() '
+                'WHERE user_id=%s AND revoked_at IS NULL',
+                (row["id"],),
+            )
+            conn.execute(
+                f"""INSERT INTO {PROFILE_CHANGES}
+                    (user_id,field,changed_by,ip_address,user_agent)
+                    VALUES (%s,'password_hash','STUDENT',%s,%s)""",
+                (
+                    row["id"],
+                    request.client.host if request.client else None,
+                    (request.headers.get("user-agent") or "")[:500] or None,
+                ),
+            )
+
+        conn.commit()
+        updated = conn.execute(f"SELECT * FROM {USERS} WHERE id=%s", (row["id"],)).fetchone()
+
+    notify_telegram("PROFILE_UPDATED", {"email": updated["email"]},
+                    f"Profile updated · student #{row['id']} · {', '.join(wanted) or 'password'}")
+    return public_user(updated)

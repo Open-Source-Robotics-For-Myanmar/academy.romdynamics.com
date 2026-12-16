@@ -268,3 +268,27 @@ class PortalApi {
   Future<Uint8List> image(String path) async =>
       (await _send(path, 'GET', null)).bodyBytes;
 }
+
+/// Phase 10 — self-service profile endpoints.
+extension ProfileApi on PortalApi {
+  Future<User> fetchProfile() async {
+    final data = await request('/auth/profile');
+    return User.fromJson(data);
+  }
+
+  Future<List<ProfileChange>> fetchProfileChanges() async {
+    final data = await request('/auth/profile/changes');
+    final items = data['items'];
+    if (items is! List) return const <ProfileChange>[];
+    return items
+        .whereType<Map>()
+        .map((item) =>
+            ProfileChange.fromJson(Map<String, dynamic>.from(item)))
+        .toList();
+  }
+
+  Future<User> updateProfile(Map<String, dynamic> body) async {
+    final data = await request('/auth/profile', method: 'PUT', body: body);
+    return User.fromJson(data);
+  }
+}

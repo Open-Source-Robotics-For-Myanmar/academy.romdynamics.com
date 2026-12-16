@@ -161,3 +161,16 @@ Course outline အသေးစိတ်ရရှိပါပြီ။ database �
 diploma_courses.md မှာတော့   module အလိုက် outline တွေကိုထပ်ပြီးပြပေးနိုင်ရမှာဖြစ်ပါတယ်။ 
 
 ဒီ course outline တွေကို admin portal ကနေလည်း ပြင်ဆင်လို့ရရပါမယ်။ 
+
+
+Phase 10: 
+
+Student Portal မှာ userprofile page ထပ်ထည့်ရပါမယ်။
+username နဲ့ password ကိုချိန်းရမယ်။ email လည်းချိန်းလို့ရရမယ်။ ကျန်တာတွေလည်းချိန်းလို့ရပါမယ်။
+တစ်ခုခု modify လုပ်တဲ့အခါ password တောင်းပြီး ချိန်းရပါမယ်။ 
+change တာတွေကိုလည်း database ထဲမှာ record ရှိရပါမယ်။ 
+
+userprofile မှာ ပုံတင်လို့မရပေမယ့် icon လေးတော့ချိန်းခွင့်ပေးထားပါမယ်။ icons အမျိုးအစား ၁၅ မျိုးပေါ့ ကြိုက်တာထည့်နိုင်ပါတယ်။ 
+
+ပြီးတော့အခု user account ဖွင့်လိုက်တာနဲ့ admin dashboard ပေါ်မှာ current user ဘယ်နှစ်ယောက်ဘာညာပြရမယ်။ 
+user ကို manage လုပ်နိုင်ရမယ်၊ အခုက database ထဲမှာ user ရောက်နေပေမယ့် adminportal မှာ user မရှိဘူးပဲပြောနေတယ်။ 

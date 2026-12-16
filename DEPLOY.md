@@ -40,16 +40,20 @@ For a staging server, run `./deploy_staging_server.sh`. It selects the staging
 nginx config for `studentportal.bynrobotics.com` on HTTP port 80, without SSL,
 regardless of the existing `APP_ENV` or `STAGING_DOMAIN` values in `.env`.
 
-To tear the staging stack down, run `./undeploy_staging_server.sh`. It removes
-the containers and the Compose network but keeps the named PostgreSQL volume,
-so a later deploy restores the same data. Use `--volumes` to delete that data
-(requires typing `DELETE` to confirm) and `--images` to drop the locally built
-images. Both scripts target the same Compose project name
-(`romdynamics-phase1`), so do not run the undeploy script on an installation
-that also hosts production containers.
+To tear a stack down, run `./undeploy_staging_server.sh` or
+`./undeploy_development_machine.sh`. Each removes its containers and the Compose
+network but keeps the named volumes, so a later deploy restores the same data.
+Use `--volumes` to delete the data (requires typing `DELETE` to confirm) and
+`--images` to drop the locally built images. All scripts target the same Compose
+project name (`romdynamics-phase1`), so do not run an undeploy script on an
+installation that also hosts another environment's containers.
 
 Container names are `<env>_<folder>` (`staging_` in the staging script,
 `development_` in the development script, no prefix for a manual run).
 Images follow `romrobotics/academy:<folder>`.
+
+The gateway resolves its upstream service names when nginx starts. If you
+recreate a backend container on its own, also recreate `00_nginx_proxy` so it
+picks up the new container IP; otherwise stale DNS shows 404/502 responses.
 
 See [Phase 6 operations](PHASE6.md) for administrator setup, private receipt storage and mock testing.

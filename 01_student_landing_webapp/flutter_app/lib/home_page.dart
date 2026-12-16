@@ -1285,6 +1285,12 @@ class _StudentMenu extends StatelessWidget {
                               ),
                             ],
                           ),
+                          ListTile(
+                            dense: true,
+                            leading: const Icon(Icons.person_outline),
+                            title: const Text('User profile'),
+                            onTap: () => open('/profile'),
+                          ),
                           TextButton.icon(
                             onPressed: () {
                               close();

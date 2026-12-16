@@ -17,7 +17,22 @@ CREATE TABLE IF NOT EXISTS "01_user_authentication_table" (
 ALTER TABLE "01_user_authentication_table"
     ADD COLUMN IF NOT EXISTS phone_number text,
     ADD COLUMN IF NOT EXISTS country text,
-    ADD COLUMN IF NOT EXISTS education_or_career text;
+    ADD COLUMN IF NOT EXISTS education_or_career text,
+    ADD COLUMN IF NOT EXISTS icon text;
+
+CREATE TABLE IF NOT EXISTS "24_user_profile_change_table" (
+    id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+    user_id bigint NOT NULL REFERENCES "01_user_authentication_table"(id) ON DELETE CASCADE,
+    field text NOT NULL,
+    old_value text,
+    new_value text,
+    changed_by text NOT NULL DEFAULT 'STUDENT',
+    ip_address text,
+    user_agent text,
+    changed_at timestamptz NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS profile_change_user
+    ON "24_user_profile_change_table"(user_id, changed_at DESC);
 
 CREATE TABLE IF NOT EXISTS "23_password_help_requests" (
     id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,

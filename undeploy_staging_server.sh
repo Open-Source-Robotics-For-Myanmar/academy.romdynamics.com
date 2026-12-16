@@ -15,7 +15,7 @@ Stops and removes the staging stack (containers + Compose network).
 The PostgreSQL data volume is kept by default.
 
 Options:
-  --volumes    Also delete phase1_postgres_data (all database data).
+  --volumes    Also delete the PostgreSQL/admin/backup volumes (all data).
   --images     Also remove the locally built images.
   -h, --help   Show this help.
 EOF
@@ -37,7 +37,7 @@ if docker info >/dev/null 2>&1; then
     DC=(docker compose)
     echo "Using Docker without sudo."
 else
-    DC=(sudo env APP_ENV=staging STAGING_DOMAIN=studentportal.bynrobotics.com docker compose)
+    DC=(sudo env APP_ENV=staging STAGING_DOMAIN=studentportal.bynrobotics.com CONTAINER_PREFIX=staging_ docker compose)
     echo "Using Docker with sudo."
 fi
 
@@ -46,7 +46,7 @@ if [ "$remove_images" -eq 1 ]; then
     down_args+=(--rmi local)
 fi
 if [ "$purge_data" -eq 1 ]; then
-    echo "WARNING: --volumes deletes phase1_postgres_data and all student/payment data." >&2
+    echo "WARNING: --volumes deletes phase1_postgres_data, phase1_admin_postgres_data and phase1_admin_backups." >&2
     if [ -t 0 ]; then
         read -r -p "Type DELETE to confirm: " confirm
         [ "$confirm" = "DELETE" ] || { echo "Aborted."; exit 1; }
