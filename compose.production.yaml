@@ -17,3 +17,6 @@ services:
         target: /etc/ssl/private/learn.romdynamics.com.key
         read_only: true
         bind: {create_host_path: false}
+
+  # Intentionally empty: production never publishes PostgreSQL to the host.
+  01_postgres_sql_database: {}

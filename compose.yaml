@@ -58,11 +58,12 @@ services:
   01_postgres_sql_database:
     build: ./00_api_services_containers/01_postgres_sql_database
     container_name: 01_postgres_sql_database
-    # pgAdmin access from the VPS host. Use a non-standard host port and
-    # restrict it with the VPS firewall; switch the bind to 127.0.0.1 when
-    # connecting through an SSH tunnel instead.
-    ports:
-      - "${POSTGRES_HOST_BIND:-0.0.0.0}:${POSTGRES_HOST_PORT:-5433}:5432"
+    # pgAdmin host-port mapping is staging-only (see compose.staging.yaml).
+    # Production and development resolve to an empty override, so 5432 is
+    # never published outside the Compose network there.
+    extends:
+      file: compose.${APP_ENV:-staging}.yaml
+      service: 01_postgres_sql_database
     environment:
       POSTGRES_DB: ${POSTGRES_DB:-romdynamics}
       POSTGRES_USER: ${POSTGRES_USER:-romdynamics}

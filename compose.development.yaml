@@ -4,3 +4,6 @@ services:
       - "${DEV_HTTP_PORT:-80}:80"
     environment:
       APP_ENV: development
+
+  # Intentionally empty: the dev machine does not publish PostgreSQL.
+  01_postgres_sql_database: {}
