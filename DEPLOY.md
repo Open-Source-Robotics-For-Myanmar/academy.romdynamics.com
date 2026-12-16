@@ -48,4 +48,8 @@ images. Both scripts target the same Compose project name
 (`romdynamics-phase1`), so do not run the undeploy script on an installation
 that also hosts production containers.
 
+Container names are `<env>_<folder>` (`staging_` in the staging script,
+`development_` in the development script, no prefix for a manual run).
+Images follow `romrobotics/academy:<folder>`.
+
 See [Phase 6 operations](PHASE6.md) for administrator setup, private receipt storage and mock testing.

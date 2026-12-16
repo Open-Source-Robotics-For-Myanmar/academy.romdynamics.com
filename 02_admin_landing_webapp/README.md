@@ -76,11 +76,34 @@ available space, `MediaQuery.textScalerOf` raises the rail threshold when text
 is enlarged, and `Wrap`/`ConstrainedBox`/`Expanded` size cards from the parent
 instead of fixed pixels.
 
+### Database backup and restore
+
+Both databases can be backed up and restored from the **Backups** page:
+
+- `01_postgres_sql_database` (student portal data), and
+- `13_admin_postgres_sql_database` (private admin data).
+
+The API lives in `00_api_services_containers/12_admin_managements_api` and is
+reached through `/api/admin/backups`. It runs `pg_dump -Fc` into the shared
+`phase1_admin_backups` volume; `pg_restore --clean --if-exists` is only executed
+when the caller sends `confirm: true`. Restore is destructive and the UI asks
+for confirmation first. Both endpoints require an administrator token.
+
+Container/image naming follows the repository rules: staging containers use
+`staging_<folder>`, development uses `development_<folder>`, and images are
+`romrobotics/academy:<folder>`.
+
 ### Backend status
 
 `11_admin_authentication`, `12_admin_managements_api` and
-`13_admin_postgres_sql_database` are still empty Dockerfiles. Until they are
-implemented and added to the gateway, the console's admin screens return an
-API error rather than showing data. `GET /api/pcd/rate` already works through
-the gateway; saving a rate needs the dedicated admin auth backend. 
+`13_admin_postgres_sql_database` are all implemented and wired into the
+gateway. Sign-in goes to `/api/admin/auth/signin` on the dedicated admin
+service: **one administrator account, full system access, no roles or
+permissions**. It keeps JWT sessions, login history, exponential backoff and
+best-effort Telegram audit in the private admin database. The account is
+seeded on first start from `ADMIN_EMAIL` / `ADMIN_PASSWORD`; change it with
+`docker compose exec 11_admin_authentication python -m app.provision`.
+
+Portal admin endpoints (rate change, wallet review) accept both the dedicated
+admin token and the legacy student portal admin token. 
 

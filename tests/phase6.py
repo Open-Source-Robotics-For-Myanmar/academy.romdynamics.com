@@ -49,6 +49,9 @@ def run(certs):
         TELEGRAM_GROUP_CHAT_ID="77",TELEGRAM_BOT_TOKEN="test")
     for svc in [telegram,services["05_students_wallet"]]:
         svc["environment"].update(TELEGRAM_ADMIN_USER_CHAT_ID="77,88")
+    services["11_admin_authentication"]["environment"].update(
+        ADMIN_EMAIL="admin@example.com", ADMIN_PASSWORD="Admin-test-1234",
+        ADMIN_AUTH_SECRET="admin-test-secret")
     with tempfile.NamedTemporaryFile(mode="w", suffix=".json") as f:
         json.dump(config, f)
         f.flush()

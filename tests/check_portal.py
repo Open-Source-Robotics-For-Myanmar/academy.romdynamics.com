@@ -81,7 +81,10 @@ api("GET",f"payments/{pid}/receipt",token,status=403)
 assert api("GET",f"payments/{pid}/receipt",other).startswith(b"\xff\xd8")
 api("POST",f"wallet/reviews/{pid}",token,status=403,decision="APPROVED")
 api("POST",f"wallet/internal/telegram/{pid}",token,status=404,decision="APPROVED")
-api("PUT","pcd/rate",other,mmk_per_pcd=10000)
+adm = api("POST","admin/auth/signin",
+          username="admin@example.com",password="Admin-test-1234")["access_token"]
+assert api("GET","admin/auth/me",adm)["role"] == "ADMIN"
+api("PUT","pcd/rate",adm,mmk_per_pcd=10000)
 push(1,"APPROVED",pid,actor=99)
 assert api("GET","wallet/",token)["balance"] == 0
 push(2,"APPROVED",pid)
@@ -102,13 +105,13 @@ for i in range(5):
 api("POST","auth/signin",status=429,**details)
 
 # Phase 7: both databases can be backed up and restored from the admin console API.
-assert isinstance(api("GET","admin/backups",other)["items"], list)
+assert isinstance(api("GET","admin/backups",adm)["items"], list)
 for database in ("student", "admin"):
-    made = api("POST","admin/backups",other,database=database)
+    made = api("POST","admin/backups",adm,database=database)
     assert made["database"] == database and made["name"].startswith(database + "-")
-    names = [item["name"] for item in api("GET","admin/backups",other)["items"]]
+    names = [item["name"] for item in api("GET","admin/backups",adm)["items"]]
     assert made["name"] in names
-    restored = api("POST",f"admin/backups/{made['name']}/restore",other,
+    restored = api("POST",f"admin/backups/{made['name']}/restore",adm,
                    database=database,confirm=True)
     assert restored["ok"] is True
-print("PASS: auth, account history, checkout, owner isolation, mock Telegram, approval, duplicate prevention, rejection, rate changes, PCD balance and both-database backup/restore")
+print("PASS: auth, account history, checkout, owner isolation, mock Telegram, approval, duplicate prevention, rejection, rate changes, PCD balance, dedicated admin auth and both-database backup/restore")

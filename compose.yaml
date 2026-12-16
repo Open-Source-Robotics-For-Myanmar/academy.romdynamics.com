@@ -1,9 +1,11 @@
 name: romdynamics-phase1
 
 x-database-url: &database-url postgresql://${POSTGRES_USER:-romdynamics}:${POSTGRES_PASSWORD:-dev-password-change-me}@01_postgres_sql_database:5432/${POSTGRES_DB:-romdynamics}
+x-admin-database-url: &admin-database-url postgresql://${ADMIN_POSTGRES_USER:-romdynamics_admin}:${ADMIN_POSTGRES_PASSWORD:-change-me}@13_admin_postgres_sql_database:5432/${ADMIN_POSTGRES_DB:-romdynamics_admin}
 x-portal: &portal
   environment:
     DATABASE_URL: *database-url
+    ADMIN_AUTH_SERVICE_URL: http://11_admin_authentication:8000
   volumes:
     - ./00_api_services_containers/shared/portal.py:/app/portal.py:ro
   depends_on:
@@ -33,6 +35,8 @@ services:
       03_user_authentication:
         condition: service_healthy
       08_telegram_bot_monitoring_api_logs:
+        condition: service_healthy
+      11_admin_authentication:
         condition: service_healthy
       12_admin_managements_api:
         condition: service_healthy
@@ -156,6 +160,7 @@ services:
     container_name: ${CONTAINER_PREFIX:-staging_}05_students_wallet
     environment:
       DATABASE_URL: *database-url
+      ADMIN_AUTH_SERVICE_URL: http://11_admin_authentication:8000
       TELEGRAM_ADMIN_USER_CHAT_ID: ${TELEGRAM_ADMIN_USER_CHAT_ID:-}
 
   07_premium_credit_dingar:
@@ -183,18 +188,44 @@ services:
       start_period: 60s
     restart: unless-stopped
 
+  11_admin_authentication:
+    build: ./00_api_services_containers/11_admin_authentication
+    image: romrobotics/academy:11_admin_authentication
+    container_name: ${CONTAINER_PREFIX:-staging_}11_admin_authentication
+    environment:
+      ADMIN_DATABASE_URL: *admin-database-url
+      ADMIN_AUTH_SECRET: ${ADMIN_AUTH_SECRET:-dev-admin-secret-change-me}
+      ADMIN_AUTH_TTL_SECONDS: ${AUTH_TTL_SECONDS:-3600}
+      ADMIN_EMAIL: ${ADMIN_EMAIL:-admin@romdynamics.com}
+      ADMIN_PASSWORD: ${ADMIN_PASSWORD:-}
+      TELEGRAM_SERVICE_URL: http://08_telegram_bot_monitoring_api_logs:8000
+    depends_on:
+      13_admin_postgres_sql_database:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "python -c \"import urllib.request; urllib.request.urlopen('http://localhost:8000/health', timeout=2)\""]
+      interval: 10s
+      timeout: 3s
+      retries: 10
+      start_period: 15s
+    restart: unless-stopped
+
   12_admin_managements_api:
-    build: ./00_api_services_containers/12_admin_managements_api
+    build:
+      context: ./00_api_services_containers/12_admin_managements_api
+      network: host
     image: romrobotics/academy:12_admin_managements_api
     container_name: ${CONTAINER_PREFIX:-staging_}12_admin_managements_api
     environment:
       STUDENT_DATABASE_URL: *database-url
-      ADMIN_DATABASE_URL: postgresql://${ADMIN_POSTGRES_USER:-romdynamics_admin}:${ADMIN_POSTGRES_PASSWORD:-change-me}@13_admin_postgres_sql_database:5432/${ADMIN_POSTGRES_DB:-romdynamics_admin}
-      AUTH_SERVICE_URL: http://03_user_authentication:8000
+      ADMIN_DATABASE_URL: *admin-database-url
+      AUTH_SERVICE_URL: http://11_admin_authentication:8000
     volumes:
       - phase1_admin_backups:/backups
     depends_on:
       01_postgres_sql_database:
+        condition: service_healthy
+      11_admin_authentication:
         condition: service_healthy
       13_admin_postgres_sql_database:
         condition: service_healthy

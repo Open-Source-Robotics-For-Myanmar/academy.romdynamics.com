@@ -36,10 +36,30 @@ def student(authorization: str | None = Header(None)):
     return response.json()
 
 
-def admin(user=Depends(student)):
-    if user["role"] != "ADMIN":
-        raise HTTPException(403, "Administrator access required.")
-    return user
+def admin(authorization: str | None = Header(None)):
+    """Accept a portal admin token or the dedicated admin-console token."""
+    if not authorization:
+        raise HTTPException(401, "Sign in to continue.")
+    headers = {"Authorization": authorization}
+    try:
+        with httpx.Client(timeout=4) as client:
+            response = client.get("http://03_user_authentication:8000/me", headers=headers)
+            if response.status_code == 200:
+                user = response.json()
+                if user.get("role") == "ADMIN":
+                    return user
+                raise HTTPException(403, "Administrator access required.")
+            if response.status_code != 401:
+                raise HTTPException(503, "Account service unavailable.")
+            response = client.get(
+                f"{os.getenv('ADMIN_AUTH_SERVICE_URL', 'http://11_admin_authentication:8000')}/me",
+                headers=headers,
+            )
+    except httpx.HTTPError:
+        raise HTTPException(503, "Account service unavailable.")
+    if response.status_code == 200:
+        return response.json()
+    raise HTTPException(401 if response.status_code == 401 else 503, "Please sign in again.")
 
 
 def notify(event, message):
