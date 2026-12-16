@@ -7,7 +7,6 @@ services:
       STAGING_DOMAIN: ${STAGING_DOMAIN:-studentportal.bynrobotics.com}
 
   # Staging-only: pgAdmin reaches the database on the VPS host port 5433.
-  # Keep 0.0.0.0 only with a firewall rule allowing your own IP.
   01_postgres_sql_database:
     ports:
       - "${POSTGRES_HOST_BIND:-0.0.0.0}:${POSTGRES_HOST_PORT:-5433}:5432"
