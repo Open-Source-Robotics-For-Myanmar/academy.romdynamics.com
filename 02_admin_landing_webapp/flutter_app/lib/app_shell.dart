@@ -8,6 +8,7 @@ import 'pages/payments_page.dart';
 import 'pages/rate_page.dart';
 import 'pages/telegram_page.dart';
 import 'pages/backups_page.dart';
+import 'pages/outlines_page.dart';
 
 class AdminShell extends StatefulWidget {
   final AdminApiService api;
@@ -29,6 +30,7 @@ class _AdminShellState extends State<AdminShell> {
     'PCD rate',
     'Telegram',
     'Backups',
+    'Course outlines',
   ];
 
   static const _icons = <IconData>[
@@ -38,6 +40,7 @@ class _AdminShellState extends State<AdminShell> {
     Icons.currency_exchange_outlined,
     Icons.telegram,
     Icons.backup_outlined,
+    Icons.video_collection_outlined,
   ];
 
   @override
@@ -139,6 +142,8 @@ class _AdminShellState extends State<AdminShell> {
         return TelegramPage(api: widget.api);
       case 5:
         return BackupsPage(api: widget.api);
+      case 6:
+        return OutlinesPage(api: widget.api);
       case 0:
       default:
         return DashboardPage(api: widget.api, onNavigate: (index) => setState(() => _selected = index));

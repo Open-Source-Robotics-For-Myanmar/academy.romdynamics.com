@@ -114,4 +114,31 @@ for database in ("student", "admin"):
     restored = api("POST",f"admin/backups/{made['name']}/restore",adm,
                    database=database,confirm=True)
     assert restored["ok"] is True
-print("PASS: auth, account history, checkout, owner isolation, mock Telegram, approval, duplicate prevention, rejection, rate changes, PCD balance, dedicated admin auth and both-database backup/restore")
+
+# Phase 9: plain .sql downloads, including a single combined 'all' export.
+everything = api("POST","admin/backups",adm,database="all")
+assert everything["database"] == "all" and len(everything["items"]) == 2
+assert {item["database"] for item in everything["items"]} == {"student","admin"}
+combined = api("GET","admin/backups/export",adm,database="all")
+assert b"PostgreSQL database dump" in combined
+assert b"-- === student database ===" in combined
+assert b"-- === admin database ===" in combined
+single = api("GET",f"admin/backups/{made['name']}/sql",adm)
+assert b"PostgreSQL database dump" in single
+response = client.get("admin/backups/export",params={"database":"student"},
+                      headers={"Authorization":"Bearer "+adm})
+assert response.status_code == 200 and ".sql" in response.headers.get(
+    "content-disposition","")
+
+# Course outlines: seeded from the Markdown files and editable by admins only.
+courses = api("GET","admin/courses",adm)["items"]
+assert any(c["slug"] == "robotics-developer" and c["total_videos"] == 305
+           for c in courses)
+outline = api("GET","admin/courses/robotics-developer/outline",adm)["outline"]
+assert outline["total_videos"] == 305 and outline["sections"]
+api("GET","admin/courses/robotics-developer/outline",token,status=401)
+saved = api("PUT","admin/courses/robotics-developer/outline",adm,outline=outline)
+assert saved["ok"] is True and saved["total_videos"] == 305
+assert api("GET","admin/courses/robotics-developer/outline",adm)[
+    "outline"]["total_videos"] == 305
+print("PASS: auth, account history, checkout, owner isolation, mock Telegram, approval, duplicate prevention, rejection, rate changes, PCD balance, dedicated admin auth, both-database backup/restore, .sql downloads and editable course outlines")

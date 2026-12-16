@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../api_service.dart';
 import '../design_system.dart';
+import '../download.dart';
 import '../models.dart';
 import '../widgets.dart';
 
@@ -15,7 +16,7 @@ class BackupsPage extends StatefulWidget {
 }
 
 class _BackupsPageState extends State<BackupsPage> {
-  final List<String> _databases = <String>['student', 'admin'];
+  final List<String> _databases = <String>['student', 'admin', 'all'];
   String _database = 'student';
   List<BackupFile> _files = <BackupFile>[];
   bool _busy = true;
@@ -52,12 +53,44 @@ class _BackupsPageState extends State<BackupsPage> {
   Future<void> _create() async {
     setState(() => _working = true);
     try {
-      final file = await widget.api.createBackup(_database);
+      final files = await widget.api.createBackups(_database);
+      if (!mounted) return;
+      await _load();
+      if (!mounted) return;
+
+      // The browser saves the .sql immediately: no separate download click.
+      // `all` exports both databases into one file.
+      final download = await widget.api.exportSql(_database);
+      downloadBytes(download.bytes, download.name);
       if (!mounted) return;
       ScaffoldMessenger.of(context)
         ..hideCurrentSnackBar()
-        ..showSnackBar(SnackBar(content: Text('Created ${file.name}')));
-      await _load();
+        ..showSnackBar(SnackBar(
+          content: Text(
+            'Downloaded ${download.name}'
+            '${files.length > 1 ? ' (${files.length} databases)' : ''}',
+          ),
+        ));
+    } on ApiException catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context)
+        ..hideCurrentSnackBar()
+        ..showSnackBar(SnackBar(content: Text(e.message)));
+    } finally {
+      if (mounted) setState(() => _working = false);
+    }
+  }
+
+  Future<void> _download(BackupFile file) async {
+    setState(() => _working = true);
+    try {
+      final download = await widget.api.downloadBackupSql(file.name);
+      downloadBytes(download.bytes, download.name);
+      if (!mounted) return;
+      ScaffoldMessenger.of(context)
+        ..hideCurrentSnackBar()
+        ..showSnackBar(
+            SnackBar(content: Text('Downloaded ${download.name}')));
     } on ApiException catch (e) {
       if (!mounted) return;
       ScaffoldMessenger.of(context)
@@ -141,14 +174,16 @@ class _BackupsPageState extends State<BackupsPage> {
               FilledButton.icon(
                 onPressed: _working ? null : _create,
                 icon: const Icon(Icons.backup_outlined),
-                label: Text('Back up $_database database'),
+                label: Text('Back up & download $_database'),
               ),
             ],
           ),
           const SizedBox(height: AdminSpace.sm),
           const Text(
-            'Dumps are stored in the shared phase1_admin_backups volume. A '
-            'restore overwrites the selected database and needs confirmation.',
+            'Backups are stored in the shared phase1_admin_backups volume and '
+            'download as plain .sql files. Choosing "all" exports both the '
+            'student and admin databases. A restore overwrites the selected '
+            'database and needs confirmation.',
             style: TextStyle(fontSize: 12),
           ),
           const SizedBox(height: AdminSpace.lg),
@@ -186,10 +221,23 @@ class _BackupsPageState extends State<BackupsPage> {
                               ],
                             ),
                           ),
-                          OutlinedButton.icon(
-                            onPressed: _working ? null : () => _restore(file),
-                            icon: const Icon(Icons.restore_outlined),
-                            label: const Text('Restore'),
+                          Wrap(
+                            spacing: AdminSpace.sm,
+                            runSpacing: AdminSpace.xs,
+                            children: <Widget>[
+                              OutlinedButton.icon(
+                                onPressed:
+                                    _working ? null : () => _download(file),
+                                icon: const Icon(Icons.download_outlined),
+                                label: const Text('Download .sql'),
+                              ),
+                              OutlinedButton.icon(
+                                onPressed:
+                                    _working ? null : () => _restore(file),
+                                icon: const Icon(Icons.restore_outlined),
+                                label: const Text('Restore'),
+                              ),
+                            ],
                           ),
                         ],
                       ),

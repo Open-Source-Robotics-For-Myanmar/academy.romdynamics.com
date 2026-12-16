@@ -89,6 +89,31 @@ reached through `/api/admin/backups`. It runs `pg_dump -Fc` into the shared
 when the caller sends `confirm: true`. Restore is destructive and the UI asks
 for confirmation first. Both endpoints require an administrator token.
 
+Backups can also be downloaded as plain `.sql` files:
+`GET /api/admin/backups/{name}/sql` converts a stored dump with
+`pg_restore -f -`, and `GET /api/admin/backups/export?database=student|admin|all`
+generates a fresh export. Selecting `all` returns **one** `.sql` containing both
+databases. The console starts that download immediately after a backup (no
+second click) and also shows a **Download .sql** button on every backup row.
+Both nginx proxy layers allow 180 seconds for these responses.
+
+### Course outlines
+
+The **Course outlines** page lists every course from `02_course_table` with its
+video count. Select a course to edit its sections/modules, video file names and
+sub-sections, then press **Save outline**. The browser sends the whole outline
+to `PUT /api/admin/courses/{slug}/outline` on the admin management API, which
+stores it under `data.outline` in the student database. Video names are kept
+exactly as they appear in the source Drive folders. Only an administrator
+token can read or write outlines; the count is recalculated by the API.
+
+`00_api_services_containers/01_postgres_sql_database/database_design/
+postgresql_database_design_v1/import_outlines.py` regenerates the seed SQL from
+`01_Courses_video_list.md` and `02_diploma_courses.md`. The seed in `table.sql`
+only applies when `outline` is missing, so edits made here survive catalogue
+restarts. Diploma courses keep their `type: "module"` headings; the student
+course detail page renders the same outline as expandable lists.
+
 Container/image naming follows the repository rules: staging containers use
 `staging_<folder>`, development uses `development_<folder>`, and images are
 `romrobotics/academy:<folder>`.

@@ -1,5 +1,49 @@
 // Models shared by the catalogue and authentication services.
 
+/// One folder from the course-outline Markdown files. Video names are kept
+/// verbatim; `type == 'module'` marks a diploma module heading.
+class CourseOutlineNode {
+  const CourseOutlineNode({
+    required this.title,
+    required this.type,
+    required this.videos,
+    required this.children,
+  });
+
+  final String title;
+  final String type;
+  final List<String> videos;
+  final List<CourseOutlineNode> children;
+
+  int get videoCount =>
+      videos.length + children.fold(0, (sum, node) => sum + node.videoCount);
+
+  factory CourseOutlineNode.fromJson(dynamic item) {
+    final map = item is Map ? Map<String, dynamic>.from(item) : <dynamic, dynamic>{};
+    final rawVideos = map['videos'];
+    final videos = <String>[];
+    if (rawVideos is List) {
+      for (final video in rawVideos) {
+        final name = video?.toString().trim() ?? '';
+        if (name.isNotEmpty) videos.add(name);
+      }
+    }
+    final rawChildren = map['children'];
+    final children = <CourseOutlineNode>[];
+    if (rawChildren is List) {
+      for (final child in rawChildren) {
+        if (child is Map) children.add(CourseOutlineNode.fromJson(child));
+      }
+    }
+    return CourseOutlineNode(
+      title: map['title']?.toString().trim() ?? '',
+      type: map['type']?.toString() ?? '',
+      videos: videos,
+      children: children,
+    );
+  }
+}
+
 class Course {
   const Course({
     required this.slug,
@@ -10,6 +54,7 @@ class Course {
     required this.availability,
     required this.modules,
     required this.fees,
+    this.outline = const <CourseOutlineNode>[],
   });
 
   final String slug;
@@ -20,6 +65,7 @@ class Course {
   final String availability;
   final List<String> modules;
   final List<CourseFee> fees;
+  final List<CourseOutlineNode> outline;
 
   factory Course.fromJson(Map<String, dynamic> json) {
     final rawModules = json['modules'];
@@ -35,6 +81,14 @@ class Course {
             modules.add(name.trim());
           }
         }
+      }
+    }
+
+    final rawOutline = json['outline'];
+    final outline = <CourseOutlineNode>[];
+    if (rawOutline is Map && rawOutline['sections'] is List) {
+      for (final item in rawOutline['sections'] as List) {
+        if (item is Map) outline.add(CourseOutlineNode.fromJson(item));
       }
     }
 
@@ -57,6 +111,7 @@ class Course {
       availability: json['availability']?.toString() ?? 'contact_to_confirm',
       modules: modules,
       fees: fees,
+      outline: outline,
     );
   }
 

@@ -126,7 +126,22 @@ class CourseDetailPage extends StatelessWidget {
                                 if (i != course.modules.length - 1)
                                   const SizedBox(height: 4),
                               ],
-                            ] else ...[
+                            ],
+                            if (course.outline.isNotEmpty) ...[
+                              const SizedBox(height: 28),
+                              Text('Course outline', style: text.titleLarge),
+                              const SizedBox(height: 4),
+                              Text(
+                                '${course.outline.fold(0, (sum, node) => sum + node.videoCount)} video lessons in '
+                                '${course.outline.length} ${course.outline.first.type == 'module' ? 'modules' : 'sections'}.',
+                                style: text.bodySmall?.copyWith(
+                                  color: scheme.onSurfaceVariant,
+                                ),
+                              ),
+                              const SizedBox(height: 10),
+                              for (final node in course.outline)
+                                _OutlineTile(node: node, depth: 0),
+                            ] else if (course.modules.isEmpty) ...[
                               const SizedBox(height: 24),
                               Text(
                                 'Module outline coming soon',
@@ -332,6 +347,78 @@ class _ModuleRow extends StatelessWidget {
           ),
         ),
       ],
+    );
+  }
+}
+
+class _OutlineTile extends StatelessWidget {
+  const _OutlineTile({required this.node, required this.depth});
+
+  final CourseOutlineNode node;
+  final int depth;
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    final text = Theme.of(context).textTheme;
+    final isModule = node.type == 'module';
+
+    return Padding(
+      padding: EdgeInsets.only(
+        left: depth * 12.0,
+        bottom: AppSpacing.sm,
+      ),
+      child: Card(
+        elevation: 0,
+        color: scheme.surfaceContainerLowest,
+        child: ExpansionTile(
+          tilePadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
+          leading: Icon(
+            isModule ? Icons.view_module_outlined : Icons.folder_outlined,
+            size: 20,
+            color: scheme.primary,
+          ),
+          title: Text(
+            node.title,
+            style: text.bodyLarge?.copyWith(fontWeight: FontWeight.w700),
+          ),
+          subtitle: Text(
+            '${isModule ? 'Module' : 'Section'} · ${node.videoCount} videos',
+            style: text.bodySmall,
+          ),
+          children: <Widget>[
+            if (node.videos.isNotEmpty)
+              Padding(
+                padding: const EdgeInsets.fromLTRB(16, 0, 12, 8),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: <Widget>[
+                    for (final video in node.videos)
+                      Padding(
+                        padding: const EdgeInsets.only(bottom: 6),
+                        child: Row(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: <Widget>[
+                            Icon(
+                              Icons.play_circle_outline,
+                              size: 16,
+                              color: scheme.primary,
+                            ),
+                            const SizedBox(width: 8),
+                            Expanded(
+                              child: Text(video, style: text.bodyMedium),
+                            ),
+                          ],
+                        ),
+                      ),
+                  ],
+                ),
+              ),
+            for (final child in node.children)
+              _OutlineTile(node: child, depth: depth + 1),
+          ],
+        ),
+      ),
     );
   }
 }

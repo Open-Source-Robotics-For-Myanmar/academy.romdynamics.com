@@ -14,7 +14,7 @@ the Flutter build in `public/`; `02_courses` is the only course data source.
 | `03_user_authentication` | Phase 1 sign-up/sign-in, JWT, login history, Telegram notification |
 | `00_nginx_proxy` | Public gateway; routes `/api/courses/` and `/api/auth/` to their services |
 
-`table.sql` is the single source of truth for course documents. It contains the account, session, payment, review, wallet and rate schema and 25 course records. [Phase 6](../PHASE6.md) explains the payment and approval flow.
+`table.sql` is the single source of truth for course documents. It contains the account, session, payment, review, wallet and rate schema and 25 course records. Each course also carries an `outline` with the video file names grouped by folder (diploma courses keep module headings). The course detail page renders it as expandable lists. [Phase 6](../PHASE6.md) explains the payment and approval flow.
 
 ## Flutter app
 

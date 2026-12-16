@@ -153,6 +153,36 @@ List<T> _rows<T>(dynamic data, T Function(dynamic) build) {
   return source.map((item) => build(item)).toList();
 }
 
+class AdminCourse {
+  final String slug;
+  final String courseId;
+  final String title;
+  final int totalVideos;
+  final int sections;
+
+  const AdminCourse({
+    required this.slug,
+    required this.courseId,
+    required this.title,
+    required this.totalVideos,
+    required this.sections,
+  });
+
+  factory AdminCourse.fromJson(dynamic json) {
+    final map = json is Map ? json : <dynamic, dynamic>{};
+    return AdminCourse(
+      slug: _text(map['slug']),
+      courseId: _text(map['course_id']),
+      title: _text(map['title']),
+      totalVideos: _number(map['total_videos']),
+      sections: _number(map['sections']),
+    );
+  }
+}
+
+List<AdminCourse> adminCoursesFromJson(dynamic data) =>
+    _rows(data, (item) => AdminCourse.fromJson(item));
+
 class BackupFile {
   final String name;
   final String database;

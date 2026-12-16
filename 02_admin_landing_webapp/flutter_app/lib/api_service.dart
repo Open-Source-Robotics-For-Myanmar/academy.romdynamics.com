@@ -13,6 +13,14 @@ class ApiException implements Exception {
   String toString() => message;
 }
 
+/// A binary response that the browser will save as a file.
+class SqlDownload {
+  final String name;
+  final List<int> bytes;
+
+  const SqlDownload({required this.name, required this.bytes});
+}
+
 /// Talks to the admin gateway with a relative base by default, so the same
 /// build works behind nginx on any host. Pass --dart-define=ADMIN_API_BASE=...
 /// to point at a different origin during development.
@@ -25,6 +33,8 @@ class AdminApiService {
 
   static const _tokenKey = 'admin_token';
   static const _timeout = Duration(seconds: 12);
+  // pg_dump/pg_restore can take well over a minute on a large database.
+  static const _downloadTimeout = Duration(seconds: 180);
 
   String get token => prefs.getString(_tokenKey) ?? '';
   bool get isSignedIn => token.isNotEmpty;
@@ -70,6 +80,47 @@ class AdminApiService {
           .get(_uri(path, query), headers: _headers(auth: auth))
           .timeout(_timeout);
       return _decode(response);
+    } on ApiException {
+      rethrow;
+    } catch (_) {
+      throw const ApiException('Cannot reach the admin API.');
+    }
+  }
+
+  String _attachmentName(http.Response response) {
+    final value = response.headers['content-disposition'] ?? '';
+    final match = RegExp(r'filename="?([^";]+)"?').firstMatch(value);
+    final name = match?.group(1)?.trim() ?? '';
+    return name.isEmpty ? 'backup.sql' : name;
+  }
+
+  /// GET a binary .sql response without going through the JSON decoder.
+  Future<SqlDownload> downloadSql(String path,
+      {Map<String, String>? query}) async {
+    final headers = <String, String>{
+      'Accept': 'application/sql',
+      if (token.isNotEmpty) 'Authorization': 'Bearer $token',
+    };
+    try {
+      final response = await http
+          .get(_uri(path, query), headers: headers)
+          .timeout(_downloadTimeout);
+      if (response.statusCode < 200 || response.statusCode >= 300) {
+        var detail = 'Download failed (${response.statusCode}).';
+        try {
+          final body = jsonDecode(response.body);
+          if (body is Map && body['detail'] != null) {
+            detail = body['detail'].toString();
+          }
+        } catch (_) {
+          // Keep the status-code fallback.
+        }
+        throw ApiException(detail);
+      }
+      return SqlDownload(
+        name: _attachmentName(response),
+        bytes: response.bodyBytes,
+      );
     } on ApiException {
       rethrow;
     } catch (_) {
@@ -160,15 +211,54 @@ class AdminApiService {
   Future<TelegramStatus> telegramStatus() async =>
       TelegramStatus.fromJson(await _get('/api/admin/telegram/status'));
 
+  Future<List<AdminCourse>> courses() async =>
+      adminCoursesFromJson(await _get('/api/admin/courses'));
+
+  Future<Map<String, dynamic>> courseOutline(String slug) async {
+    final data = await _get(
+      '/api/admin/courses/${Uri.encodeComponent(slug)}/outline',
+    );
+    final map = data is Map ? Map<String, dynamic>.from(data) : <String, dynamic>{};
+    final outline = map['outline'];
+    if (outline is Map) return Map<String, dynamic>.from(outline);
+    return <String, dynamic>{
+      'total_videos': 0,
+      'sections': <dynamic>[],
+    };
+  }
+
+  Future<void> saveCourseOutline(
+    String slug,
+    Map<String, dynamic> outline,
+  ) async {
+    await _write(
+      'PUT',
+      '/api/admin/courses/${Uri.encodeComponent(slug)}/outline',
+      <String, dynamic>{'outline': outline},
+    );
+  }
+
   Future<List<BackupFile>> backups() async =>
       backupsFromJson(await _get('/api/admin/backups'));
 
-  Future<BackupFile> createBackup(String database) async =>
-      BackupFile.fromJson(await _write(
+  /// `all` creates both dumps; every selection returns a list of files.
+  Future<List<BackupFile>> createBackups(String database) async =>
+      backupsFromJson(await _write(
         'POST',
         '/api/admin/backups',
         <String, String>{'database': database},
       ));
+
+  /// Fresh plain-SQL export. `all` returns one file with both databases.
+  Future<SqlDownload> exportSql(String database) => downloadSql(
+        '/api/admin/backups/export',
+        query: <String, String>{'database': database},
+      );
+
+  /// Convert one stored dump to a plain .sql file.
+  Future<SqlDownload> downloadBackupSql(String name) => downloadSql(
+        '/api/admin/backups/${Uri.encodeComponent(name)}/sql',
+      );
 
   Future<void> restoreBackup(String name, String database) async {
     await _write(

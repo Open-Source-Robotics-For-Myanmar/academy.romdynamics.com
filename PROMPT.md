@@ -142,3 +142,22 @@ Connecting
 ဆိုပြီး animation လုပ်ချင်တယ်။ ပထမဆုံး webapp ကို url ခေါလိုက်တာနဲ့ အာ့ကောင်တက်လာပြီး မှ portal ထဲကိုဝင်စေချင်တယ်။ 
 
 studentportal, adminportal နှစ်ခုစလုံးမှာဖန်တီးပေးပါလား
+
+Phase 9 : 
+
+admin portal မှာ database backup file ကို download  ချနိုင်အောင်လုပ်ပေးပါ။ .sql ဖြစ်ရမယ်နော်။ 
+
+student, admin လို့ခွဲထားတာအဆင်ပြေပေမယ့် admin user က all နဲ့ backup လုပ်ချင်တဲ့အခါ နှစ်ခုလုံး backup ဆွဲပေးနိုင်ရမယ်။ ပြီးရင် download ခလုပ်နှိပ်စရာ မလိုပဲ browser က တန်းပြီးဆွဲပေးနိုင်ရမယ်၊ download ခလုပ်လည်းထည့်ပေးထားရမယ်။ 
+
+
+~/Desktop/Git2/academy.romdynamics.com/00_api_services_containers/01_postgres_sql_database/database_design/postgresql_database_design_v1
+
+01_Courses_video_list.md
+02_diploma_courses.md
+
+Course outline အသေးစိတ်ရရှိပါပြီ။ database ထဲကိုစထည့်လို့ရပါပြီ။ အဓိကက Video နာမည်တွေပါ။ ဆိုတော့ Video name တွေကို course outline အနေနဲ့ထည့်ပေးရမှာဖြစ်ပါတယ်။ 
+
+
+diploma_courses.md မှာတော့   module အလိုက် outline တွေကိုထပ်ပြီးပြပေးနိုင်ရမှာဖြစ်ပါတယ်။ 
+
+ဒီ course outline တွေကို admin portal ကနေလည်း ပြင်ဆင်လို့ရရပါမယ်။ 
