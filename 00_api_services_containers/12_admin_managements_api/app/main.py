@@ -498,21 +498,59 @@ class ReviewRequest(BaseModel):
 
 @app.post("/payments/{payment_id}/review")
 def review_payment(payment_id: str, payload: ReviewRequest,
-                   authorization: str | None = Header(None),
-                   _admin=Depends(require_admin)):
+                   admin=Depends(require_admin)):
+    """Decide a payment in the student database.
+
+    05_students_wallet's web endpoint ties the reviewer to a student-table
+    user ID, which collides with the separate admin account IDs. The dedicated
+    admin console records its reviewer in telegram_user_id instead (no FK),
+    so any administrator can review any payment.
+    """
+    reviewer = int(admin["id"])
     try:
-        with httpx.Client(timeout=10) as client:
-            response = client.post(
-                f"http://05_students_wallet:8000/reviews/{payment_id}",
-                headers={"Authorization": authorization or ""},
-                json={"decision": payload.decision},
+        with db_connect_student() as conn:
+            row = conn.execute(
+                f"""SELECT id,user_id,status,pcd FROM {STUDENT_PAYMENTS}
+                    WHERE id=%s FOR UPDATE""", (payment_id,)
+            ).fetchone()
+            if not row or row["status"] == "DRAFT":
+                raise HTTPException(404, "Payment not found.")
+            if row["status"] != "PENDING":
+                if row["status"] == payload.decision:
+                    return {"ok": True}
+                raise HTTPException(409, "Already reviewed.")
+            conn.execute(
+                """INSERT INTO "05_admin_payment_approval_table"
+                   (payment_id,admin_id,telegram_user_id,decision)
+                   VALUES (%s,NULL,%s,%s)""",
+                (payment_id, reviewer, payload.decision),
+            )
+            conn.execute(
+                f"UPDATE {STUDENT_PAYMENTS} SET status=%s WHERE id=%s",
+                (payload.decision, payment_id),
+            )
+            if payload.decision == "APPROVED":
+                conn.execute(
+                    """INSERT INTO "06_student_wallet_table"(payment_id,user_id,pcd)
+                       VALUES (%s,%s,%s) ON CONFLICT DO NOTHING""",
+                    (payment_id, row["user_id"], row["pcd"]),
+                )
+            conn.commit()
+    except HTTPException:
+        raise
+    except Exception:
+        raise HTTPException(502, "Payment review failed.")
+    try:
+        with httpx.Client(timeout=4) as client:
+            client.post(
+                f"{os.getenv('TELEGRAM_SERVICE_URL', 'http://08_telegram_bot_monitoring_api_logs:8000')}/notify",
+                json={"event": "PAYMENT_" + payload.decision,
+                      "user": {"email": admin.get("email", "")},
+                      "message": f"Payment {payment_id} · {payload.decision} by admin #{reviewer}"},
             )
     except httpx.HTTPError:
-        raise HTTPException(502, "Wallet service unavailable.")
-    if response.status_code >= 400:
-        raise HTTPException(response.status_code, "Payment review was rejected.")
-    return {"ok": True}
-
+        pass
+    return {"ok": True, "decision": payload.decision}
 
 @app.get("/users/{user_id}")
 def user_detail(user_id: int, _admin=Depends(require_admin)):

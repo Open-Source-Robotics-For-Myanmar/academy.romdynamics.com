@@ -169,4 +169,11 @@ assert isinstance(detail["courses"], list) and detail["courses"]
 assert "wallet" in detail and isinstance(detail["logins"], list)
 assert any(c["field"] == "icon" for c in detail["changes"])
 
+
+# Admin console reviews a payment directly (no student-id collision).
+admin_checkout = api("POST","payments/checkout",token,status=201,**selection)
+receipt["transaction_id"]="TX-ADMIN-CONSOLE"
+api("POST","payments/%s/submit" % admin_checkout["id"],token,**receipt)
+api("POST","admin/payments/%s/review" % admin_checkout["id"],adm,decision="APPROVED")
+assert float(api("GET","wallet/",token)["balance"]) > 100
 print("PASS: profile audit, user/payment management, auth, account history, checkout, owner isolation, mock Telegram, approval, duplicate prevention, rejection, rate changes, PCD balance, dedicated admin auth, both-database backup/restore, .sql downloads and editable course outlines")
