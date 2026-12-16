@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 
 import 'api_service.dart';
 import 'auth_controller.dart';
+import 'connecting_splash.dart';
 import 'design_system.dart';
 import 'home_page.dart';
 import 'wallet_page.dart';
@@ -31,12 +32,33 @@ class ROMDynamicsApp extends StatelessWidget {
         theme: AppTheme.light(),
         initialRoute: '/',
         routes: {
-          '/': (_) => const HomePage(),
+          '/': (_) => _LaunchScreen(authController: authController),
           '/wallet': (_) => const WalletPage(),
           '/sign-in': (_) => const SignInPage(),
           '/sign-up': (_) => const SignUpPage(),
         },
       ),
+    );
+  }
+}
+
+class _LaunchScreen extends StatefulWidget {
+  const _LaunchScreen({required this.authController});
+
+  final AuthController authController;
+
+  @override
+  State<_LaunchScreen> createState() => _LaunchScreenState();
+}
+
+class _LaunchScreenState extends State<_LaunchScreen> {
+  bool _ready = false;
+
+  @override
+  Widget build(BuildContext context) {
+    if (_ready) return const HomePage();
+    return ConnectingSplash(
+      onDone: () => setState(() => _ready = true),
     );
   }
 }

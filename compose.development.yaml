@@ -8,5 +8,8 @@ services:
   # Intentionally empty: the dev machine does not publish PostgreSQL.
   01_postgres_sql_database: {}
 
-  # Intentionally empty: reach the console on the Compose network only.
-  02_admin_landing_webapp: {}
+  # Development: publish the admin console on the host so it is reachable at
+  # http://localhost:8080 (the gateway only serves the student portal on 80).
+  02_admin_landing_webapp:
+    ports:
+      - "${ADMIN_HTTP_PORT:-8080}:8080"

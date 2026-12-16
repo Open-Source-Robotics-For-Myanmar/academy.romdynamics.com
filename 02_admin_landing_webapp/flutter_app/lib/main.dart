@@ -3,6 +3,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import 'api_service.dart';
 import 'auth_controller.dart';
+import 'connecting_splash.dart';
 import 'sign_in_page.dart';
 import 'app_shell.dart';
 import 'design_system.dart';
@@ -36,7 +37,28 @@ class AdminApp extends StatelessWidget {
           ),
         ),
       ),
-      home: _AuthGate(api: api),
+      home: _LaunchScreen(api: api),
+    );
+  }
+}
+
+class _LaunchScreen extends StatefulWidget {
+  const _LaunchScreen({required this.api});
+
+  final AdminApiService api;
+
+  @override
+  State<_LaunchScreen> createState() => _LaunchScreenState();
+}
+
+class _LaunchScreenState extends State<_LaunchScreen> {
+  bool _ready = false;
+
+  @override
+  Widget build(BuildContext context) {
+    if (_ready) return _AuthGate(api: widget.api);
+    return ConnectingSplash(
+      onDone: () => setState(() => _ready = true),
     );
   }
 }

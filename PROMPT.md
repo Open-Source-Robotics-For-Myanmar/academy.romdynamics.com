@@ -127,3 +127,18 @@ Phase 7 :
 
 02_admin_landing_webapp/README.md ကိုဖတ်ပြီး 02_admin_landing_webapp ကိုစတင် implement လုပ်ပါ။ 
 ဒီ webapp သည် container တစ်လုံးအနေနဲ့ run နေရမှာဖြစ်ပါတယ်။ 
+
+
+
+
+Phase 8 :
+
+hermes desktop app ကိုဖွင့်လိုက်တာနဲ့ connecting ဆိုတဲ့ animation လေးပြပါတယ်။
+
+ငါက အာ့လို animation ကိုလိုချင်တယ်။ အာ့ဒီ animation ကို 
+ROM Learning Academy
+Connecting 
+
+ဆိုပြီး animation လုပ်ချင်တယ်။ ပထမဆုံး webapp ကို url ခေါလိုက်တာနဲ့ အာ့ကောင်တက်လာပြီး မှ portal ထဲကိုဝင်စေချင်တယ်။ 
+
+studentportal, adminportal နှစ်ခုစလုံးမှာဖန်တီးပေးပါလား
