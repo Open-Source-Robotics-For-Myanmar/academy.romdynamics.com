@@ -6,15 +6,25 @@ cd "$(dirname "$0")"
 export APP_ENV=development
 export CONTAINER_PREFIX=development_
 
-if [ ! -f .env ]; then
-    echo "Creating .env from .env.example"
-    cp .env.example .env
-fi
-
 if docker info >/dev/null 2>&1; then
     DC=(docker compose)
+    DOCKER=(docker)
 else
     DC=(sudo env APP_ENV=development CONTAINER_PREFIX=development_ docker compose)
+    DOCKER=(sudo docker)
+fi
+
+if [ ! -f .env ]; then
+    for volume in romdynamics-phase1_phase1_postgres_data romdynamics-phase1_phase1_admin_postgres_data; do
+        if "${DOCKER[@]}" volume inspect "$volume" >/dev/null 2>&1; then
+            echo "ERROR: .env is missing but the database volume $volume already exists." >&2
+            echo "Restore the original .env (POSTGRES_PASSWORD and ADMIN_POSTGRES_PASSWORD) before deploying." >&2
+            echo "Creating default credentials here would make development_02_courses fail authentication." >&2
+            exit 1
+        fi
+    done
+    echo "Creating .env from .env.example"
+    cp .env.example .env
 fi
 
 echo "==> Building images and starting the stack"

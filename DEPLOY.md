@@ -36,17 +36,34 @@ For development on a machine without domain or DNS setup, run
 nginx site; use `http://localhost` on that machine or `http://<machine-ip>` from
 another device. Set `DEV_HTTP_PORT` in `.env` if port 80 is already occupied.
 
-For a staging server, run `./deploy_staging_server.sh`. It selects the staging
-nginx config for `studentportal.bynrobotics.com` on HTTP port 80, without SSL,
-regardless of the existing `APP_ENV` or `STAGING_DOMAIN` values in `.env`.
+For a staging server, run `./deploy_staging_server.sh`. This is the
+development/test one-command setup:
+
+1. creates `.env` from `.env.example` when it is missing — no manual copying;
+2. updates the passwords inside existing database volumes to match `.env`;
+3. starts `development_01_postgres_sql_database` and
+   `development_13_admin_postgres_sql_database` alongside the staging stack,
+   in their own Compose project (`romdynamics-phase1-dev-db`) with their own
+   volumes, and seeds them from the staging databases;
+4. deploys the full staging stack over HTTP on port 80, without SSL.
+
+The defaults in `.env.example` are for development/test servers only. For a
+production install, replace every password and secret before the first deploy
+and keep a private copy of `.env`. If an admin database is unreadable (damaged
+catalog), the script rebuilds it from `.env` and seeds the administrator from
+`ADMIN_EMAIL` / `ADMIN_PASSWORD`.
 
 To tear a stack down, run `./undeploy_staging_server.sh` or
 `./undeploy_development_machine.sh`. Each removes its containers and the Compose
 network but keeps the named volumes, so a later deploy restores the same data.
 Use `--volumes` to delete the data (requires typing `DELETE` to confirm) and
-`--images` to drop the locally built images. All scripts target the same Compose
-project name (`romdynamics-phase1`), so do not run an undeploy script on an
-installation that also hosts another environment's containers.
+`--images` to drop the locally built images. The staging stack uses project
+`romdynamics-phase1`; the development databases started by `./deploy_staging_server.sh`
+use `romdynamics-phase1-dev-db`. Remove those with:
+
+```bash
+docker compose -f compose.dev-databases.yaml down --volumes
+```
 
 Container names are `<env>_<folder>` (`staging_` in the staging script,
 `development_` in the development script, no prefix for a manual run).

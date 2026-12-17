@@ -91,12 +91,16 @@ services:
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-dev-password-change-me}
     volumes:
       - phase1_postgres_data:/var/lib/postgresql/data
+    # pg_isready only proves the server accepts connections. It does not
+    # validate POSTGRES_PASSWORD, so an old volume with a different password
+    # looks healthy here and only fails later in 02_courses. Connect from the
+    # container's own address with the configured password instead.
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U $$POSTGRES_USER -d $$POSTGRES_DB"]
+      test: ["CMD-SHELL", "PGPASSWORD=\"$$POSTGRES_PASSWORD\" psql -h \"$$(hostname -i)\" -U \"$$POSTGRES_USER\" -d \"$$POSTGRES_DB\" -tAc 'SELECT 1' >/dev/null 2>&1 || exit 1"]
       interval: 5s
       timeout: 3s
-      retries: 20
-      start_period: 5s
+      retries: 30
+      start_period: 30s
     restart: unless-stopped
 
   02_courses:
@@ -241,12 +245,14 @@ services:
       POSTGRES_PASSWORD: ${ADMIN_POSTGRES_PASSWORD:-change-me}
     volumes:
       - phase1_admin_postgres_data:/var/lib/postgresql/data
+    # Same authenticated check as the student database: a stale volume with a
+    # different ADMIN_POSTGRES_PASSWORD must fail here, not in 11/12 later.
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U $$POSTGRES_USER -d $$POSTGRES_DB"]
+      test: ["CMD-SHELL", "PGPASSWORD=\"$$POSTGRES_PASSWORD\" psql -h \"$$(hostname -i)\" -U \"$$POSTGRES_USER\" -d \"$$POSTGRES_DB\" -tAc 'SELECT 1' >/dev/null 2>&1 || exit 1"]
       interval: 5s
       timeout: 3s
-      retries: 20
-      start_period: 5s
+      retries: 30
+      start_period: 30s
     restart: unless-stopped
 
 volumes:
