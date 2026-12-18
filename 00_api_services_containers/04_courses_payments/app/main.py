@@ -4,24 +4,90 @@ import binascii
 import io
 import logging
 import os
+from contextlib import asynccontextmanager
 from pathlib import Path
 from uuid import UUID, uuid4
 
 import httpx
-from fastapi import Depends, HTTPException
+from fastapi import Depends, FastAPI, Header, HTTPException
 from fastapi.responses import FileResponse
 from PIL import Image
-from psycopg.errors import UniqueViolation
-from psycopg.types.json import Jsonb
 from pydantic import BaseModel, ConfigDict, Field
+from pymongo.errors import DuplicateKeyError, PyMongoError
 
-from portal import admin, db, service, student
+from db import get_db, next_id, utcnow
 
-app = service("payments", "04_courses_payment_table")
+
+@asynccontextmanager
+async def lifespan(_: FastAPI):
+    # Idempotent: protects against two quotes submitting the same transaction id.
+    db = get_db()
+    db["course_payments"].create_index(
+        "transaction_id",
+        unique=True,
+        partialFilterExpression={"transaction_id": {"$exists": True}},
+    )
+    yield
+
+
+app = FastAPI(title="Student portal · payments", root_path="/api/payments", lifespan=lifespan)
+
 DESTINATIONS = [Path("payments_info") / name for name in
                 ("AYABanking_KBZPay.jpg", "ROM_Robotics_MMQR.jpg")]
 STORAGE = Path("assets_storage")
 MAX_BYTES = 5 * 1024 * 1024
+
+
+# --- shared authentication dependencies (kept local so each service owns its app) ---
+
+
+def student(authorization: str | None = Header(None)):
+    if not authorization:
+        raise HTTPException(401, "Sign in to continue.")
+    try:
+        response = httpx.get("http://03_user_authentication:8000/me",
+                             headers={"Authorization": authorization}, timeout=4)
+    except httpx.HTTPError:
+        raise HTTPException(503, "Account service unavailable.")
+    if response.status_code != 200:
+        raise HTTPException(401 if response.status_code == 401 else 503, "Please sign in again.")
+    return response.json()
+
+
+def admin(authorization: str | None = Header(None)):
+    """Accept a portal admin token or the dedicated admin-console token."""
+    if not authorization:
+        raise HTTPException(401, "Sign in to continue.")
+    headers = {"Authorization": authorization}
+    try:
+        with httpx.Client(timeout=4) as client:
+            response = client.get("http://03_user_authentication:8000/me", headers=headers)
+            if response.status_code == 200:
+                user = response.json()
+                if user.get("role") == "ADMIN":
+                    return user
+                raise HTTPException(403, "Administrator access required.")
+            if response.status_code != 401:
+                raise HTTPException(503, "Account service unavailable.")
+            response = client.get(
+                f"{os.getenv('ADMIN_AUTH_SERVICE_URL', 'http://11_admin_authentication:8000')}/me",
+                headers=headers,
+            )
+    except httpx.HTTPError:
+        raise HTTPException(503, "Account service unavailable.")
+    if response.status_code == 200:
+        return response.json()
+    raise HTTPException(401 if response.status_code == 401 else 503, "Please sign in again.")
+
+
+@app.get("/health")
+def health():
+    try:
+        get_db()["course_payments"].find_one()
+    except PyMongoError:
+        logging.exception("Payments database request failed")
+        raise HTTPException(503, "Payment service is temporarily unavailable.")
+    return {"status": "ok", "service": "payments"}
 
 
 class Selection(BaseModel):
@@ -32,52 +98,78 @@ class Selection(BaseModel):
 
 @app.post("/checkout", status_code=201)
 def checkout(selection: Selection, user=Depends(student)):
-    with db() as conn:
-        row = conn.execute('SELECT data FROM "02_course_table" WHERE slug=%s',
-                           (selection.course_slug,)).fetchone()
-        if not row:
-            raise HTTPException(404, "Course not found.")
-        course = row["data"]
-        if course.get("availability") not in ("contact_to_confirm", "open"):
-            raise HTTPException(409, "This course is not accepting payments.")
-        fees = course.get("fees", [])
-        if selection.fee_index >= len(fees):
-            raise HTTPException(422, "Select a listed course fee.")
-        fee = fees[selection.fee_index]
-        amount = fee["amount"]
-        if not all(p.is_file() for p in DESTINATIONS):
-            raise HTTPException(503, "Payment information is unavailable.")
-        quote = conn.execute('''
-            INSERT INTO "04_courses_payment_table"
-                (user_id,course_slug,course_title,fee,amount_mmk,rate_id,pcd)
-            SELECT %s,%s,%s,%s,%s,id,round(%s / mmk_per_pcd,4)
-            FROM "07_student_wallet_currency" ORDER BY id DESC LIMIT 1
-            RETURNING id,course_title,fee,amount_mmk,pcd,rate_id
-        ''', (user["id"],selection.course_slug,course["title"],Jsonb(fee),amount,amount)).fetchone()
-        if not quote:
-            raise HTTPException(503, "PCD rate is unavailable.")
-        quote["mmk_per_pcd"] = conn.execute(
-            'SELECT mmk_per_pcd FROM "07_student_wallet_currency" WHERE id=%s',
-            (quote["rate_id"],)).fetchone()["mmk_per_pcd"]
-        return quote
+    db = get_db()
+    doc = db["courses"].find_one({"slug": selection.course_slug}, {"data": 1, "_id": 0})
+    if not doc:
+        raise HTTPException(404, "Course not found.")
+    course = doc["data"]
+    if course.get("availability") not in ("contact_to_confirm", "open"):
+        raise HTTPException(409, "This course is not accepting payments.")
+    fees = course.get("fees", [])
+    if selection.fee_index >= len(fees):
+        raise HTTPException(422, "Select a listed course fee.")
+    fee = fees[selection.fee_index]
+    amount = fee["amount"]
+    if not all(p.is_file() for p in DESTINATIONS):
+        raise HTTPException(503, "Payment information is unavailable.")
+
+    rate = db["wallet_rates"].find_one(sort=[("id", -1)])
+    if not rate:
+        raise HTTPException(503, "PCD rate is unavailable.")
+    mmk_per_pcd = float(rate["mmk_per_pcd"])
+    pcd = round(float(amount) / mmk_per_pcd, 4)
+    payment_id = str(uuid4())
+
+    db["course_payments"].insert_one({
+        "_id": payment_id,
+        "id": payment_id,
+        "user_id": user["id"],
+        "course_slug": selection.course_slug,
+        "course_title": course["title"],
+        "fee": fee,
+        "amount_mmk": amount,
+        "rate_id": rate["id"],
+        "pcd": pcd,
+        "status": "DRAFT",
+        "transaction_id": None,
+        "screenshot_path": None,
+        "submitted_at": None,
+    })
+    return {
+        "id": payment_id,
+        "course_title": course["title"],
+        "fee": fee,
+        "amount_mmk": amount,
+        "pcd": pcd,
+        "rate_id": rate["id"],
+        "mmk_per_pcd": mmk_per_pcd,
+    }
 
 
-def draft(conn, payment_id, user):
-    row = conn.execute('''SELECT * FROM "04_courses_payment_table"
-                          WHERE id=%s AND user_id=%s AND status='DRAFT' FOR UPDATE''',
-                       (payment_id,user["id"])).fetchone()
+def draft(db, payment_id, user):
+    pid = str(payment_id)
+    row = db["course_payments"].find_one({
+        "_id": pid, "user_id": user["id"], "status": "DRAFT",
+    }) or db["course_payments"].find_one({
+        "id": pid, "user_id": user["id"], "status": "DRAFT",
+    })
     if not row:
         raise HTTPException(404, "Select a course to start checkout.")
     return row
 
 
+def payment_key(row, payment_id):
+    """Canonical lookup key for a payment (id is stored as a UUID string)."""
+    pid = str(payment_id)
+    return {"_id": pid} if row.get("_id") == pid else {"id": pid}
+
+
 @app.get("/{payment_id}/info/{index}")
 def payment_info(payment_id: UUID, index: int, user=Depends(student)):
-    with db() as conn:
-        draft(conn, payment_id, user)
-    if index not in (0,1):
+    draft(get_db(), payment_id, user)
+    if index not in (0, 1):
         raise HTTPException(404)
-    return FileResponse(DESTINATIONS[index], headers={"Cache-Control":"private, no-store"})
+    return FileResponse(DESTINATIONS[index], headers={"Cache-Control": "private, no-store"})
 
 
 class Receipt(BaseModel):
@@ -91,7 +183,7 @@ def decode_image(encoded):
         raw = base64.b64decode(encoded, validate=True)
         if len(raw) > MAX_BYTES:
             raise HTTPException(413, "Choose an image up to 5 MB.")
-        with Image.open(io.BytesIO(raw), formats=["PNG","JPEG"]) as image:
+        with Image.open(io.BytesIO(raw), formats=["PNG", "JPEG"]) as image:
             if image.width * image.height > 16_000_000:
                 raise HTTPException(422, "Choose a smaller image.")
             image.load()
@@ -106,15 +198,22 @@ def decode_image(encoded):
 def submit(payment_id: UUID, receipt: Receipt, user=Depends(student)):
     image = decode_image(receipt.screenshot)
     path = STORAGE / f"{uuid4()}.jpg"
+    db = get_db()
+    payment = draft(db, payment_id, user)
     try:
-        with db() as conn:
-            payment = draft(conn, payment_id, user)
-            conn.execute('''UPDATE "04_courses_payment_table"
-                            SET transaction_id=%s,screenshot_path=%s,status='PENDING',submitted_at=now()
-                            WHERE id=%s''', (receipt.transaction_id,path.name,payment_id))
-            with os.fdopen(os.open(path, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600), "wb") as file:
-                file.write(image)
-    except UniqueViolation:
+        with os.fdopen(os.open(path, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600), "wb") as file:
+            file.write(image)
+        db["course_payments"].update_one(
+            payment_key(payment, payment_id),
+            {"$set": {
+                "transaction_id": receipt.transaction_id,
+                "screenshot_path": path.name,
+                "status": "PENDING",
+                "submitted_at": utcnow(),
+            }},
+        )
+    except DuplicateKeyError:
+        path.unlink(missing_ok=True)
         raise HTTPException(409, "That transaction ID has already been submitted.")
     except Exception:
         path.unlink(missing_ok=True)
@@ -131,24 +230,29 @@ def submit(payment_id: UUID, receipt: Receipt, user=Depends(student)):
         delivered = response.is_success
     except httpx.HTTPError:
         logging.warning("Payment %s needs manual review", payment_id)
-    return {"status":"PENDING", "notified":delivered}
+    return {"status": "PENDING", "notified": delivered}
 
 
 @app.get("/pending")
 def pending(actor=Depends(admin)):
-    with db() as conn:
-        rows = conn.execute('''SELECT id,user_id,course_title,amount_mmk,fee,pcd,transaction_id,submitted_at
-                               FROM "04_courses_payment_table" WHERE status='PENDING'
-                               ORDER BY submitted_at''').fetchall()
+    rows = list(get_db()["course_payments"].find(
+        {"status": "PENDING"},
+        {"_id": 0, "id": 1, "user_id": 1, "course_title": 1, "amount_mmk": 1,
+         "fee": 1, "pcd": 1, "transaction_id": 1, "submitted_at": 1},
+    ).sort("submitted_at", 1))
     return {"items": rows}
 
 
 @app.get("/{payment_id}/receipt")
 def receipt(payment_id: UUID, actor=Depends(admin)):
-    with db() as conn:
-        row = conn.execute('SELECT screenshot_path FROM "04_courses_payment_table" WHERE id=%s',
-                           (payment_id,)).fetchone()
+    db = get_db()
+    pid = str(payment_id)
+    row = db["course_payments"].find_one(
+        {"_id": pid}, {"screenshot_path": 1, "_id": 0})
+    if not row:
+        row = db["course_payments"].find_one(
+            {"id": pid}, {"screenshot_path": 1, "_id": 0})
     if not row or not row["screenshot_path"]:
         raise HTTPException(404)
     return FileResponse(STORAGE / Path(row["screenshot_path"]).name,
-                        headers={"Cache-Control":"private, no-store"})
+                        headers={"Cache-Control": "private, no-store"})

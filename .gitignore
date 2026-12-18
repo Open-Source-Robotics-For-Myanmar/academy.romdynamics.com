@@ -10,5 +10,5 @@ node_modules/
 backups/
 
 /certs/
-/00_api_services_containers/01_postgres_sql_database/assets_storage/*
-!/00_api_services_containers/01_postgres_sql_database/assets_storage/.gitkeep
+/00_api_services_containers/01_mongo_database/assets_storage/*
+!/00_api_services_containers/01_mongo_database/assets_storage/.gitkeep

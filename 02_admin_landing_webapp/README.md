@@ -35,8 +35,8 @@ GridView / Wrap             Screen အကျယ်အလိုက် Column အ�
 
 00_api_services_containers/11_admin_authentication
 00_api_services_containers/12_admin_managements_api
-00_api_services_containers/13_admin_postgres_sql_database admin အတွက် သီးသန့် database တစ်လုံးနဲ့အလုပ်လုပ်ကြမည်ဖြစ်သည်၊ သို့သော ထုံးစံအတိုင်းပဲ adminportal သည် 
-00_api_services_containers/01_postgres_sql_database ရှိ student portal အတွက် data တွေကို handle လုပ်နိုင်ပြီး manage လုပ်နိုင်ရမည်ဖြစ်သည်။ ထို database အတွက် လိုအပ်တဲ့ api function တွေကိုတော့ 00_api_services_containers/12_admin_managements_api ထဲမှာ စုပေါင်းရေးသားမည်ဖြစ်သည်။ 
+00_api_services_containers/13_admin_mongo_database admin အတွက် သီးသန့် database တစ်လုံးနဲ့အလုပ်လုပ်ကြမည်ဖြစ်သည်၊ သို့သော ထုံးစံအတိုင်းပဲ adminportal သည် 
+00_api_services_containers/01_mongo_database ရှိ student portal အတွက် data တွေကို handle လုပ်နိုင်ပြီး manage လုပ်နိုင်ရမည်ဖြစ်သည်။ ထို database အတွက် လိုအပ်တဲ့ api function တွေကိုတော့ 00_api_services_containers/12_admin_managements_api ထဲမှာ စုပေါင်းရေးသားမည်ဖြစ်သည်။ 
 
 
 
@@ -80,22 +80,24 @@ instead of fixed pixels.
 
 Both databases can be backed up and restored from the **Backups** page:
 
-- `01_postgres_sql_database` (student portal data), and
-- `13_admin_postgres_sql_database` (private admin data).
+- `01_mongo_database` (student portal data), and
+- `13_admin_mongo_database` (private admin data).
 
 The API lives in `00_api_services_containers/12_admin_managements_api` and is
-reached through `/api/admin/backups`. It runs `pg_dump -Fc` into the shared
-`phase1_admin_backups` volume; `pg_restore --clean --if-exists` is only executed
-when the caller sends `confirm: true`. Restore is destructive and the UI asks
-for confirmation first. Both endpoints require an administrator token.
+reached through `/api/admin/backups`. It dumps every collection of the selected
+database to Extended JSON (`bson.json_util`) in the shared
+`phase1_admin_backups` volume; a restore loads that JSON back with
+`json_util.loads` and is only executed when the caller sends `confirm: true`.
+Restore is destructive and the UI asks for confirmation first. Both endpoints
+require an administrator token.
 
-Backups can also be downloaded as plain `.sql` files:
-`GET /api/admin/backups/{name}/sql` converts a stored dump with
-`pg_restore -f -`, and `GET /api/admin/backups/export?database=student|admin|all`
-generates a fresh export. Selecting `all` returns **one** `.sql` containing both
-databases. The console starts that download immediately after a backup (no
-second click) and also shows a **Download .sql** button on every backup row.
-Both nginx proxy layers allow 180 seconds for these responses.
+Backups can also be downloaded as plain `.json` files:
+`GET /api/admin/backups/{name}/sql` serves a stored backup as JSON, and
+`GET /api/admin/backups/export?database=student|admin|all` generates a fresh
+export. Selecting `all` returns **one** `.json` containing both databases. The
+console starts that download immediately after a backup (no second click) and
+also shows a **Download .json** button on every backup row. Both nginx proxy
+layers allow 180 seconds for these responses.
 
 ### Course outlines
 
@@ -107,11 +109,10 @@ stores it under `data.outline` in the student database. Video names are kept
 exactly as they appear in the source Drive folders. Only an administrator
 token can read or write outlines; the count is recalculated by the API.
 
-`00_api_services_containers/01_postgres_sql_database/database_design/
-postgresql_database_design_v1/import_outlines.py` regenerates the seed SQL from
-`01_Courses_video_list.md` and `02_diploma_courses.md`. The seed in `table.sql`
-only applies when `outline` is missing, so edits made here survive catalogue
-restarts. Diploma courses keep their `type: "module"` headings; the student
+`00_api_services_containers/01_mongo_database/seed_courses.py` seeds the
+`courses` collection from `01_Courses_video_list.md` and
+`02_diploma_courses.md`. It only fills an outline when one is missing, so edits
+made here survive catalogue restarts. Diploma courses keep their `type: "module"` headings; the student
 course detail page renders the same outline as expandable lists.
 
 Container/image naming follows the repository rules: staging containers use
@@ -121,7 +122,7 @@ Container/image naming follows the repository rules: staging containers use
 ### Backend status
 
 `11_admin_authentication`, `12_admin_managements_api` and
-`13_admin_postgres_sql_database` are all implemented and wired into the
+`13_admin_mongo_database` are all implemented and wired into the
 gateway. Sign-in goes to `/api/admin/auth/signin` on the dedicated admin
 service: **one administrator account, full system access, no roles or
 permissions**. It keeps JWT sessions, login history, exponential backoff and

@@ -1,45 +1,45 @@
 # Development databases only. Kept in a separate Compose project so they can
 # run alongside the staging stack without sharing containers or volumes.
-# Started automatically by ./deploy_staging.sh.
+# Started automatically by ./deploy_staging_server.sh.
 name: romdynamics-phase1-dev-db
 
 services:
-  01_postgres_sql_database:
-    build: ./00_api_services_containers/01_postgres_sql_database
-    image: romrobotics/academy:01_postgres_sql_database
-    container_name: development_01_postgres_sql_database
+  01_mongo_database:
+    build: ./00_api_services_containers/01_mongo_database
+    image: romrobotics/academy:01_mongo_database
+    container_name: development_01_mongo_database
     environment:
-      POSTGRES_DB: ${POSTGRES_DB:-romdynamics}
-      POSTGRES_USER: ${POSTGRES_USER:-romdynamics}
-      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-dev-password-change-me}
+      MONGO_INITDB_DATABASE: ${MONGO_DB:-romdynamics}
+      MONGO_INITDB_ROOT_USERNAME: ${MONGO_USER:-romdynamics}
+      MONGO_INITDB_ROOT_PASSWORD: ${MONGO_PASSWORD:-dev-password-change-me}
     volumes:
-      - phase1_postgres_data:/var/lib/postgresql/data
+      - phase1_mongo_data:/data/db
     healthcheck:
-      test: ["CMD-SHELL", "PGPASSWORD=\"$$POSTGRES_PASSWORD\" psql -h \"$$(hostname -i)\" -U \"$$POSTGRES_USER\" -d \"$$POSTGRES_DB\" -tAc 'SELECT 1' >/dev/null 2>&1 || exit 1"]
+      test: ["CMD-SHELL", "mongosh --quiet -u \"$$MONGO_INITDB_ROOT_USERNAME\" -p \"$$MONGO_INITDB_ROOT_PASSWORD\" --authenticationDatabase admin --eval 'db.adminCommand({ping:1}).ok' | grep -q 1 || exit 1"]
       interval: 5s
-      timeout: 3s
+      timeout: 5s
       retries: 30
       start_period: 30s
     restart: unless-stopped
 
-  13_admin_postgres_sql_database:
-    build: ./00_api_services_containers/13_admin_postgres_sql_database
-    image: romrobotics/academy:13_admin_postgres_sql_database
-    container_name: development_13_admin_postgres_sql_database
+  13_admin_mongo_database:
+    build: ./00_api_services_containers/13_admin_mongo_database
+    image: romrobotics/academy:13_admin_mongo_database
+    container_name: development_13_admin_mongo_database
     environment:
-      POSTGRES_DB: ${ADMIN_POSTGRES_DB:-romdynamics_admin}
-      POSTGRES_USER: ${ADMIN_POSTGRES_USER:-romdynamics_admin}
-      POSTGRES_PASSWORD: ${ADMIN_POSTGRES_PASSWORD:-change-me}
+      MONGO_INITDB_DATABASE: ${ADMIN_MONGO_DB:-romdynamics_admin}
+      MONGO_INITDB_ROOT_USERNAME: ${ADMIN_MONGO_USER:-romdynamics_admin}
+      MONGO_INITDB_ROOT_PASSWORD: ${ADMIN_MONGO_PASSWORD:-change-me}
     volumes:
-      - phase1_admin_postgres_data:/var/lib/postgresql/data
+      - phase1_admin_mongo_data:/data/db
     healthcheck:
-      test: ["CMD-SHELL", "PGPASSWORD=\"$$POSTGRES_PASSWORD\" psql -h \"$$(hostname -i)\" -U \"$$POSTGRES_USER\" -d \"$$POSTGRES_DB\" -tAc 'SELECT 1' >/dev/null 2>&1 || exit 1"]
+      test: ["CMD-SHELL", "mongosh --quiet -u \"$$MONGO_INITDB_ROOT_USERNAME\" -p \"$$MONGO_INITDB_ROOT_PASSWORD\" --authenticationDatabase admin --eval 'db.adminCommand({ping:1}).ok' | grep -q 1 || exit 1"]
       interval: 5s
-      timeout: 3s
+      timeout: 5s
       retries: 30
       start_period: 30s
     restart: unless-stopped
 
 volumes:
-  phase1_postgres_data:
-  phase1_admin_postgres_data:
+  phase1_mongo_data:
+  phase1_admin_mongo_data:

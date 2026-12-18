@@ -1,59 +1,63 @@
-"""Read-only Phase 3 catalogue.
+"""Read-only Phase 3 catalogue backed by MongoDB.
 
-The course documents are read from Postgres. ``table.sql`` in the PostgreSQL
-design directory is the source of truth and is executed on startup, so the
-catalogue cannot drift from the database.
+The course documents live in the ``courses`` collection. ``seed_courses.py``
+(mounted read-only alongside this app) is the source of truth and is executed
+on startup, so the catalogue cannot drift from the database.
 """
 from __future__ import annotations
 
 import logging
-import os
 from contextlib import asynccontextmanager
-from pathlib import Path
 
-import psycopg
 from fastapi import FastAPI, HTTPException
-from psycopg.rows import dict_row
+from pymongo.errors import PyMongoError
 
-
-DATABASE_URL = os.environ["DATABASE_URL"]
-TABLE_SQL = Path(os.getenv("COURSE_TABLE_SQL", "/app/table.sql"))
+from db import get_db
 
 
 @asynccontextmanager
 async def lifespan(app):
-    with psycopg.connect(DATABASE_URL, row_factory=dict_row) as conn:
-        conn.execute("SELECT pg_advisory_xact_lock(602001)")
-        conn.execute(TABLE_SQL.read_text(encoding="utf-8"))
+    db = get_db()
+    from seed_courses import seed_courses
+
+    seed_courses(db)
     yield
 
 
 app = FastAPI(title="ROM Dynamics Learn — Course Catalogue", root_path="/api/courses", lifespan=lifespan)
 
 
-def read(sql, params=()):
+def read(slug=None):
+    """Return the ``data`` document of each matching course, sorted by slug."""
     try:
-        with psycopg.connect(DATABASE_URL, row_factory=dict_row) as conn:
-            return conn.execute(sql, params).fetchall()
-    except psycopg.Error:
+        query = {} if slug is None else {"slug": slug}
+        cursor = get_db()["courses"].find(query, {"data": 1, "_id": 0})
+        if slug is None:
+            cursor = cursor.sort("slug", 1)
+        return [doc["data"] for doc in cursor]
+    except PyMongoError:
         logging.exception("Catalogue database request failed")
         raise HTTPException(503, "Course catalogue is temporarily unavailable.")
 
 
 @app.get("/health")
 def health():
-    read('SELECT 1 FROM "02_course_table" LIMIT 1')
+    try:
+        get_db()["courses"].find_one()
+    except PyMongoError:
+        logging.exception("Catalogue database request failed")
+        raise HTTPException(503, "Course catalogue is temporarily unavailable.")
     return {"status": "ok", "database": "ok"}
 
 
 @app.get("/")
 def courses():
-    return {"items": [row["data"] for row in read('SELECT data FROM "02_course_table" ORDER BY slug')]}
+    return {"items": read()}
 
 
 @app.get("/{slug}")
 def course(slug: str):
-    rows = read('SELECT data FROM "02_course_table" WHERE slug = %s', (slug,))
+    rows = read(slug)
     if not rows:
         raise HTTPException(404, "Course not found.")
-    return rows[0]["data"]
+    return rows[0]

@@ -15,10 +15,10 @@ else
 fi
 
 if [ ! -f .env ]; then
-    for volume in romdynamics-phase1_phase1_postgres_data romdynamics-phase1_phase1_admin_postgres_data; do
+    for volume in romdynamics-phase1_phase1_mongo_data romdynamics-phase1_phase1_admin_mongo_data; do
         if "${DOCKER[@]}" volume inspect "$volume" >/dev/null 2>&1; then
             echo "ERROR: .env is missing but the database volume $volume already exists." >&2
-            echo "Restore the original .env (POSTGRES_PASSWORD and ADMIN_POSTGRES_PASSWORD) before deploying." >&2
+            echo "Restore the original .env (MONGO_PASSWORD and ADMIN_MONGO_PASSWORD) before deploying." >&2
             echo "Creating default credentials here would make development_02_courses fail authentication." >&2
             exit 1
         fi

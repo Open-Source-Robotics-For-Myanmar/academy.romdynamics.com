@@ -34,9 +34,12 @@ def run(certs):
         service.pop("ports", None)
         service.pop("restart", None)
     production["networks"]={"default":{"aliases":["learn.romdynamics.com"]}}
-    db = services["01_postgres_sql_database"]
-    db.pop("volumes")
-    db["tmpfs"] = ["/var/lib/postgresql/data"]
+    db = services["01_mongo_database"]
+    # Drop only the data volume so tmpfs is used, keeping the read-only course
+    # seeder mounts intact for startup seeding.
+    db["volumes"] = [v for v in db.get("volumes", [])
+                     if v.get("source") != "phase1_mongo_data"]
+    db["tmpfs"] = ["/data/db"]
     payments = services["04_courses_payments"]
     payments["volumes"] = [v for v in payments["volumes"] if v["target"] != "/app/assets_storage"]
     payments["tmpfs"] = ["/app/assets_storage:uid=1000,gid=1000,mode=0700"]

@@ -1,7 +1,7 @@
 # ROM Dynamics Learn — student landing (Phase 6)
 
 Phase 3 turns the landing experience into a responsive Flutter Material 3
-application backed by PostgreSQL. The old hardcoded/static page is replaced by
+application backed by MongoDB. The old hardcoded/static page is replaced by
 the Flutter build in `public/`; `02_courses` is the only course data source.
 
 ## Architecture
@@ -9,12 +9,12 @@ the Flutter build in `public/`; `02_courses` is the only course data source.
 | Piece | Responsibility |
 | --- | --- |
 | `01_student_landing_webapp` | Flutter web app, nginx static server, health endpoint |
-| `02_courses` | FastAPI catalogue; executes `table.sql` on startup and reads `02_course_table` |
-| `01_postgres_sql_database` | PostgreSQL with the phase 1 auth tables and `02_course_table` |
+| `02_courses` | FastAPI catalogue; seeds the `courses` collection on startup and reads it |
+| `01_mongo_database` | MongoDB with the auth collections and the `courses` collection |
 | `03_user_authentication` | Phase 1 sign-up/sign-in, JWT, login history, Telegram notification |
 | `00_nginx_proxy` | Public gateway; routes `/api/courses/` and `/api/auth/` to their services |
 
-`table.sql` is the single source of truth for course documents. It contains the account, session, payment, review, wallet and rate schema and 25 course records. Each course also carries an `outline` with the video file names grouped by folder (diploma courses keep module headings). The course detail page renders it as expandable lists. [Phase 6](../PHASE6.md) explains the payment and approval flow.
+`seed_courses.py` is the single source of truth for course documents. It parses `01_Courses_video_list.md` and `02_diploma_courses.md` in `00_api_services_containers/01_mongo_database/database_design/mongodb_database_design_v1/` and seeds the `courses` collection. Accounts, sessions, payments, reviews, wallets and rates live in their own MongoDB collections. Each course also carries an `outline` with the video file names grouped by folder (diploma courses keep module headings). The course detail page renders it as expandable lists. [Phase 6](../PHASE6.md) explains the payment and approval flow.
 
 ## Flutter app
 

@@ -1,13 +1,14 @@
 name: romdynamics-phase1
 
-x-database-url: &database-url postgresql://${POSTGRES_USER:-romdynamics}:${POSTGRES_PASSWORD:-dev-password-change-me}@01_postgres_sql_database:5432/${POSTGRES_DB:-romdynamics}
-x-admin-database-url: &admin-database-url postgresql://${ADMIN_POSTGRES_USER:-romdynamics_admin}:${ADMIN_POSTGRES_PASSWORD:-change-me}@13_admin_postgres_sql_database:5432/${ADMIN_POSTGRES_DB:-romdynamics_admin}
+x-database-url: &database-url mongodb://${MONGO_USER:-romdynamics}:${MONGO_PASSWORD:-dev-password-change-me}@01_mongo_database:27017/${MONGO_DB:-romdynamics}?authSource=admin
+x-admin-database-url: &admin-database-url mongodb://${ADMIN_MONGO_USER:-romdynamics_admin}:${ADMIN_MONGO_PASSWORD:-change-me}@13_admin_mongo_database:27017/${ADMIN_MONGO_DB:-romdynamics_admin}?authSource=admin
 x-portal: &portal
   environment:
     DATABASE_URL: *database-url
     ADMIN_AUTH_SERVICE_URL: http://11_admin_authentication:8000
   volumes:
     - ./00_api_services_containers/shared/portal.py:/app/portal.py:ro
+    - ./00_api_services_containers/shared/db.py:/app/db.py:ro
   depends_on:
     03_user_authentication:
       condition: service_healthy
@@ -40,7 +41,7 @@ services:
         condition: service_healthy
       12_admin_managements_api:
         condition: service_healthy
-      13_admin_postgres_sql_database:
+      13_admin_mongo_database:
         condition: service_healthy
     restart: unless-stopped
 
@@ -75,30 +76,28 @@ services:
       service: 02_admin_landing_webapp
     restart: unless-stopped
 
-  01_postgres_sql_database:
-    build: ./00_api_services_containers/01_postgres_sql_database
-    image: romrobotics/academy:01_postgres_sql_database
-    container_name: ${CONTAINER_PREFIX:-staging_}01_postgres_sql_database
-    # pgAdmin host-port mapping is staging-only (see compose.staging.yaml).
-    # Production and development resolve to an empty override, so 5432 is
+  01_mongo_database:
+    build: ./00_api_services_containers/01_mongo_database
+    image: romrobotics/academy:01_mongo_database
+    container_name: ${CONTAINER_PREFIX:-staging_}01_mongo_database
+    # The host-port mapping is staging-only (see compose.staging.yaml).
+    # Production and development resolve to an empty override, so 27017 is
     # never published outside the Compose network there.
     extends:
       file: compose.${APP_ENV:-staging}.yaml
-      service: 01_postgres_sql_database
+      service: 01_mongo_database
     environment:
-      POSTGRES_DB: ${POSTGRES_DB:-romdynamics}
-      POSTGRES_USER: ${POSTGRES_USER:-romdynamics}
-      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-dev-password-change-me}
+      MONGO_INITDB_DATABASE: ${MONGO_DB:-romdynamics}
+      MONGO_INITDB_ROOT_USERNAME: ${MONGO_USER:-romdynamics}
+      MONGO_INITDB_ROOT_PASSWORD: ${MONGO_PASSWORD:-dev-password-change-me}
     volumes:
-      - phase1_postgres_data:/var/lib/postgresql/data
-    # pg_isready only proves the server accepts connections. It does not
-    # validate POSTGRES_PASSWORD, so an old volume with a different password
-    # looks healthy here and only fails later in 02_courses. Connect from the
-    # container's own address with the configured password instead.
+      - phase1_mongo_data:/data/db
+    # An authenticated ping proves both that mongod accepts connections and
+    # that the credentials from .env match the volume.
     healthcheck:
-      test: ["CMD-SHELL", "PGPASSWORD=\"$$POSTGRES_PASSWORD\" psql -h \"$$(hostname -i)\" -U \"$$POSTGRES_USER\" -d \"$$POSTGRES_DB\" -tAc 'SELECT 1' >/dev/null 2>&1 || exit 1"]
+      test: ["CMD-SHELL", "mongosh --quiet -u \"$$MONGO_INITDB_ROOT_USERNAME\" -p \"$$MONGO_INITDB_ROOT_PASSWORD\" --authenticationDatabase admin --eval 'db.adminCommand({ping:1}).ok' | grep -q 1 || exit 1"]
       interval: 5s
-      timeout: 3s
+      timeout: 5s
       retries: 30
       start_period: 30s
     restart: unless-stopped
@@ -108,10 +107,12 @@ services:
     image: romrobotics/academy:02_courses
     container_name: ${CONTAINER_PREFIX:-staging_}02_courses
     environment:
-      COURSE_TABLE_SQL: /app/table.sql
       DATABASE_URL: *database-url
+      COURSE_DATA_DIR: /app/course_data
     volumes:
-      - ./00_api_services_containers/01_postgres_sql_database/database_design/postgresql_database_design_v1/table.sql:/app/table.sql:ro
+      - ./00_api_services_containers/shared/db.py:/app/db.py:ro
+      - ./00_api_services_containers/01_mongo_database/seed_courses.py:/app/seed_courses.py:ro
+      - ./00_api_services_containers/01_mongo_database/database_design/mongodb_database_design_v1:/app/course_data:ro
     healthcheck:
       test: ["CMD-SHELL", "python -c \"import urllib.request; urllib.request.urlopen('http://localhost:8000/health', timeout=2)\""]
       interval: 10s
@@ -119,7 +120,7 @@ services:
       retries: 10
       start_period: 60s
     depends_on:
-      01_postgres_sql_database:
+      01_mongo_database:
         condition: service_healthy
     restart: unless-stopped
 
@@ -133,6 +134,8 @@ services:
       AUTH_SECRET: ${AUTH_SECRET:-dev-secret-change-me}
       TELEGRAM_SERVICE_URL: http://08_telegram_bot_monitoring_api_logs:8000
       AUTH_TTL_SECONDS: ${AUTH_TTL_SECONDS:-3600}
+    volumes:
+      - ./00_api_services_containers/shared/db.py:/app/db.py:ro
     healthcheck:
       test: ["CMD-SHELL", "python -c \"import urllib.request; urllib.request.urlopen('http://localhost:8000/health', timeout=2)\""]
       interval: 10s
@@ -154,7 +157,8 @@ services:
     user: "${UPLOAD_UID:-1000}:${UPLOAD_GID:-1000}"
     volumes:
       - ./00_api_services_containers/shared/portal.py:/app/portal.py:ro
-      - ./00_api_services_containers/01_postgres_sql_database/assets_storage:/app/assets_storage
+      - ./00_api_services_containers/shared/db.py:/app/db.py:ro
+      - ./00_api_services_containers/01_mongo_database/assets_storage:/app/assets_storage
       - ./00_api_services_containers/04_courses_payments/payments_info:/app/payments_info:ro
 
   05_students_wallet:
@@ -203,8 +207,10 @@ services:
       ADMIN_EMAIL: ${ADMIN_EMAIL:-admin@romdynamics.com}
       ADMIN_PASSWORD: ${ADMIN_PASSWORD:-}
       TELEGRAM_SERVICE_URL: http://08_telegram_bot_monitoring_api_logs:8000
+    volumes:
+      - ./00_api_services_containers/shared/db.py:/app/db.py:ro
     depends_on:
-      13_admin_postgres_sql_database:
+      13_admin_mongo_database:
         condition: service_healthy
     healthcheck:
       test: ["CMD-SHELL", "python -c \"import urllib.request; urllib.request.urlopen('http://localhost:8000/health', timeout=2)\""]
@@ -226,36 +232,37 @@ services:
       AUTH_SERVICE_URL: http://11_admin_authentication:8000
     volumes:
       - phase1_admin_backups:/backups
+      - ./00_api_services_containers/shared/db.py:/app/db.py:ro
     depends_on:
-      01_postgres_sql_database:
+      01_mongo_database:
         condition: service_healthy
       11_admin_authentication:
         condition: service_healthy
-      13_admin_postgres_sql_database:
+      13_admin_mongo_database:
         condition: service_healthy
     restart: unless-stopped
 
-  13_admin_postgres_sql_database:
-    build: ./00_api_services_containers/13_admin_postgres_sql_database
-    image: romrobotics/academy:13_admin_postgres_sql_database
-    container_name: ${CONTAINER_PREFIX:-staging_}13_admin_postgres_sql_database
+  13_admin_mongo_database:
+    build: ./00_api_services_containers/13_admin_mongo_database
+    image: romrobotics/academy:13_admin_mongo_database
+    container_name: ${CONTAINER_PREFIX:-staging_}13_admin_mongo_database
     environment:
-      POSTGRES_DB: ${ADMIN_POSTGRES_DB:-romdynamics_admin}
-      POSTGRES_USER: ${ADMIN_POSTGRES_USER:-romdynamics_admin}
-      POSTGRES_PASSWORD: ${ADMIN_POSTGRES_PASSWORD:-change-me}
+      MONGO_INITDB_DATABASE: ${ADMIN_MONGO_DB:-romdynamics_admin}
+      MONGO_INITDB_ROOT_USERNAME: ${ADMIN_MONGO_USER:-romdynamics_admin}
+      MONGO_INITDB_ROOT_PASSWORD: ${ADMIN_MONGO_PASSWORD:-change-me}
     volumes:
-      - phase1_admin_postgres_data:/var/lib/postgresql/data
+      - phase1_admin_mongo_data:/data/db
     # Same authenticated check as the student database: a stale volume with a
-    # different ADMIN_POSTGRES_PASSWORD must fail here, not in 11/12 later.
+    # different ADMIN_MONGO_PASSWORD must fail here, not in 11/12 later.
     healthcheck:
-      test: ["CMD-SHELL", "PGPASSWORD=\"$$POSTGRES_PASSWORD\" psql -h \"$$(hostname -i)\" -U \"$$POSTGRES_USER\" -d \"$$POSTGRES_DB\" -tAc 'SELECT 1' >/dev/null 2>&1 || exit 1"]
+      test: ["CMD-SHELL", "mongosh --quiet -u \"$$MONGO_INITDB_ROOT_USERNAME\" -p \"$$MONGO_INITDB_ROOT_PASSWORD\" --authenticationDatabase admin --eval 'db.adminCommand({ping:1}).ok' | grep -q 1 || exit 1"]
       interval: 5s
-      timeout: 3s
+      timeout: 5s
       retries: 30
       start_period: 30s
     restart: unless-stopped
 
 volumes:
-  phase1_postgres_data:
-  phase1_admin_postgres_data:
+  phase1_mongo_data:
+  phase1_admin_mongo_data:
   phase1_admin_backups:

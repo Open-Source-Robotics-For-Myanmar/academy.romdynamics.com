@@ -2,8 +2,7 @@
 # One-command staging setup. This is the only staging deploy entry point.
 #
 # - generates .env from the development defaults (no manual copying)
-# - makes existing database volumes accept those credentials automatically
-# - starts the development databases alongside staging, seeded from staging
+# - starts the development MongoDB databases alongside staging, seeded from staging
 # - deploys the full staging stack
 set -euo pipefail
 
@@ -19,12 +18,12 @@ fi
 
 # shellcheck disable=SC1091
 set -a; . ./.env; set +a
-export POSTGRES_DB="${POSTGRES_DB:-romdynamics}"
-export POSTGRES_USER="${POSTGRES_USER:-romdynamics}"
-export POSTGRES_PASSWORD="${POSTGRES_PASSWORD:-dev-password-change-me}"
-export ADMIN_POSTGRES_DB="${ADMIN_POSTGRES_DB:-romdynamics_admin}"
-export ADMIN_POSTGRES_USER="${ADMIN_POSTGRES_USER:-romdynamics_admin}"
-export ADMIN_POSTGRES_PASSWORD="${ADMIN_POSTGRES_PASSWORD:-change-me}"
+export MONGO_DB="${MONGO_DB:-romdynamics}"
+export MONGO_USER="${MONGO_USER:-romdynamics}"
+export MONGO_PASSWORD="${MONGO_PASSWORD:-dev-password-change-me}"
+export ADMIN_MONGO_DB="${ADMIN_MONGO_DB:-romdynamics_admin}"
+export ADMIN_MONGO_USER="${ADMIN_MONGO_USER:-romdynamics_admin}"
+export ADMIN_MONGO_PASSWORD="${ADMIN_MONGO_PASSWORD:-change-me}"
 export ADMIN_EMAIL="${ADMIN_EMAIL:-romdynamics@gmail.com}"
 export ADMIN_PASSWORD="${ADMIN_PASSWORD:-dev-admin-password-change-me}"
 export AUTH_SECRET="${AUTH_SECRET:-dev-secret-change-me}"
@@ -50,10 +49,12 @@ else
     echo "Using Docker with sudo (-E keeps the values exported from .env)."
 fi
 
-wait_postgres() {
-    local container="$1" user="$2" db="$3"
+wait_mongo() {
+    local container="$1" user="$2" password="$3"
     for _ in $(seq 1 90); do
-        if "${DOCKER[@]}" exec "$container" psql -U "$user" -d "$db" -tAc 'SELECT 1' >/dev/null 2>&1; then
+        if "${DOCKER[@]}" exec "$container" mongosh --quiet \
+            -u "$user" -p "$password" --authenticationDatabase admin \
+            --eval 'db.adminCommand({ping:1}).ok' 2>/dev/null | grep -q 1; then
             return
         fi
         sleep 1
@@ -62,29 +63,18 @@ wait_postgres() {
     return 1
 }
 
-# Make a running Postgres accept the password from .env. Local connections in
-# the official image are trust-authenticated, so this also fixes old volumes.
-sync_password() {
-    local container="$1" user="$2" db="$3" password="$4"
-    if "${DOCKER[@]}" exec "$container" sh -c \
-        'PGPASSWORD="$1" psql -h "$(hostname -i)" -U "$2" -d "$3" -tAc "SELECT 1" >/dev/null 2>&1' \
-        _ "$password" "$user" "$db"; then
-        return
-    fi
-    echo "==> Updating password in $container to match .env"
-    "${DOCKER[@]}" exec "$container" psql -U "$user" -d "$db" \
-        -c "ALTER USER $user WITH PASSWORD '$password';"
-}
-
 admin_ok() {
-    "${DOCKER[@]}" exec "$1" psql -U "$2" -d "$3" \
-        -tAc 'SELECT 1 FROM "11_admin_table" LIMIT 1' >/dev/null 2>&1
+    "${DOCKER[@]}" exec "$1" mongosh --quiet \
+        -u "$ADMIN_MONGO_USER" -p "$ADMIN_MONGO_PASSWORD" --authenticationDatabase admin \
+        --eval "db.getSiblingDB('$ADMIN_MONGO_DB').getCollection('admins').countDocuments({})" \
+        2>/dev/null | grep -qv '^0$'
 }
 
 provision_admin() {
     local network="$1" host="$2"
     "${DOCKER[@]}" run --rm --network "$network" \
-        -e "ADMIN_DATABASE_URL=postgresql://${ADMIN_POSTGRES_USER}:${ADMIN_POSTGRES_PASSWORD}@${host}:5432/${ADMIN_POSTGRES_DB}" \
+        -v "$(pwd)/00_api_services_containers/shared/db.py:/app/db.py:ro" \
+        -e "ADMIN_DATABASE_URL=mongodb://${ADMIN_MONGO_USER}:${ADMIN_MONGO_PASSWORD}@${host}:27017/${ADMIN_MONGO_DB}?authSource=admin" \
         -e "ADMIN_EMAIL=${ADMIN_EMAIL}" \
         -e "ADMIN_PASSWORD=${ADMIN_PASSWORD}" \
         romrobotics/academy:11_admin_authentication \
@@ -92,8 +82,13 @@ provision_admin() {
 }
 
 ensure_admin_db() {
-    local compose="$1" service="$2" container="$3" volume="$4" network="$5" user="$6" db="$7"
-    if admin_ok "$container" "$user" "$db"; then
+    local compose="$1" service="$2" container="$3" volume="$4" network="$5"
+    if [ "$service" = "13_admin_mongo_database" ] && [ "$container" = "staging_13_admin_mongo_database" ]; then
+        # The staging stack deployment will run the service's own init_db(),
+        # which creates the indexes and bootstraps the env admin account.
+        return
+    fi
+    if admin_ok "$container"; then
         return
     fi
     echo "==> Initialising/repairing admin database in $container"
@@ -107,58 +102,88 @@ ensure_admin_db() {
     "${compose_cmd[@]}" rm -f -s "$service" || true
     "${DOCKER[@]}" volume rm "$volume" >/dev/null 2>&1 || true
     "${compose_cmd[@]}" up -d "$service"
-    wait_postgres "$container" "$user" "$db"
-    sync_password "$container" "$user" "$db" "$ADMIN_POSTGRES_PASSWORD"
+    wait_mongo "$container" "$ADMIN_MONGO_USER" "$ADMIN_MONGO_PASSWORD"
     provision_admin "$network" "$service"
 }
 
-dump_restore() {
-    local src="$1" dst="$2" user="$3" db="$4" dump="$TMP_DIR/${1}.dump"
-    "${DOCKER[@]}" exec "$src" pg_dump -U "$user" -d "$db" -Fc > "$dump"
-    "${DOCKER[@]}" exec -i "$dst" pg_restore --clean --if-exists --no-owner --no-privileges \
-        -U "$user" -d "$db" < "$dump"
+# Copy every collection between two MongoDB containers on the same network.
+copy_db() {
+    local network="$1" src="$2" dst="$3" user="$4" password="$5" db="$6"
+    "${DOCKER[@]}" run --rm -i --network "$network" \
+        romrobotics/academy:01_mongo_database mongosh --quiet <<JS
+const source = connect("mongodb://${user}:${password}@${src}:27017/${db}?authSource=admin");
+const target = connect("mongodb://${user}:${password}@${dst}:27017/${db}?authSource=admin");
+let total = 0;
+for (const name of source.getCollectionNames()) {
+    if (name.startsWith("system.")) continue;
+    const docs = source.getCollection(name).find().toArray();
+    target.getCollection(name).deleteMany({});
+    if (docs.length) target.getCollection(name).insertMany(docs);
+    total += docs.length;
+}
+print("Copied " + total + " documents from ${src} to ${dst}");
+JS
 }
 
+# One-time cleanup of the old PostgreSQL containers from a previous deploy.
+# The new Compose services have different names, so Compose cannot remove them.
+remove_legacy_containers() {
+    local name
+    for name in \
+        staging_01_postgres_sql_database staging_13_admin_postgres_sql_database \
+        development_01_postgres_sql_database development_13_admin_postgres_sql_database; do
+        if "${DOCKER[@]}" container inspect "$name" >/dev/null 2>&1; then
+            echo "==> Removing legacy container $name"
+            "${DOCKER[@]}" rm -f "$name" >/dev/null
+        fi
+    done
+}
+remove_legacy_containers
+
 echo "==> Starting staging databases"
-"${DC[@]}" up -d --build 01_postgres_sql_database 13_admin_postgres_sql_database
-wait_postgres staging_01_postgres_sql_database "$POSTGRES_USER" "$POSTGRES_DB"
-wait_postgres staging_13_admin_postgres_sql_database "$ADMIN_POSTGRES_USER" "$ADMIN_POSTGRES_DB"
-sync_password staging_01_postgres_sql_database "$POSTGRES_USER" "$POSTGRES_DB" "$POSTGRES_PASSWORD"
-sync_password staging_13_admin_postgres_sql_database "$ADMIN_POSTGRES_USER" "$ADMIN_POSTGRES_DB" "$ADMIN_POSTGRES_PASSWORD"
+"${DC[@]}" up -d --build 01_mongo_database 13_admin_mongo_database
+wait_mongo staging_01_mongo_database "$MONGO_USER" "$MONGO_PASSWORD"
+wait_mongo staging_13_admin_mongo_database "$ADMIN_MONGO_USER" "$ADMIN_MONGO_PASSWORD"
 "${DC[@]}" build 11_admin_authentication
 
-ensure_admin_db "docker compose" 13_admin_postgres_sql_database \
-    staging_13_admin_postgres_sql_database romdynamics-phase1_phase1_admin_postgres_data \
-    "$STAGING_NETWORK" "$ADMIN_POSTGRES_USER" "$ADMIN_POSTGRES_DB"
+ensure_admin_db "docker compose" 13_admin_mongo_database \
+    staging_13_admin_mongo_database romdynamics-phase1_phase1_admin_mongo_data \
+    "$STAGING_NETWORK"
 
 echo "==> Starting development databases"
 DEV_DC_CMD="${DEV_DC[*]}"
 "${DEV_DC[@]}" up -d --build
-wait_postgres development_01_postgres_sql_database "$POSTGRES_USER" "$POSTGRES_DB"
-wait_postgres development_13_admin_postgres_sql_database "$ADMIN_POSTGRES_USER" "$ADMIN_POSTGRES_DB"
-sync_password development_01_postgres_sql_database "$POSTGRES_USER" "$POSTGRES_DB" "$POSTGRES_PASSWORD"
-sync_password development_13_admin_postgres_sql_database "$ADMIN_POSTGRES_USER" "$ADMIN_POSTGRES_DB" "$ADMIN_POSTGRES_PASSWORD"
+wait_mongo development_01_mongo_database "$MONGO_USER" "$MONGO_PASSWORD"
+wait_mongo development_13_admin_mongo_database "$ADMIN_MONGO_USER" "$ADMIN_MONGO_PASSWORD"
 "${DEV_DC[@]}" up -d --wait --wait-timeout 180
 
-ensure_admin_db "$DEV_DC_CMD" 13_admin_postgres_sql_database \
-    development_13_admin_postgres_sql_database romdynamics-phase1-dev-db_phase1_admin_postgres_data \
-    "$DEV_NETWORK" "$ADMIN_POSTGRES_USER" "$ADMIN_POSTGRES_DB"
+# The development databases live in a separate Compose network. Connect the
+# staging databases there temporarily so the isolated mongosh copy job can
+# read the staging source and write the development target.
+"${DOCKER[@]}" network connect "$DEV_NETWORK" staging_01_mongo_database 2>/dev/null || true
+"${DOCKER[@]}" network connect "$DEV_NETWORK" staging_13_admin_mongo_database 2>/dev/null || true
+
+ensure_admin_db "$DEV_DC_CMD" 13_admin_mongo_database \
+    development_13_admin_mongo_database romdynamics-phase1-dev-db_phase1_admin_mongo_data \
+    "$DEV_NETWORK"
 
 echo "==> Copying database contents into the development databases"
-dev_courses=$("${DOCKER[@]}" exec development_01_postgres_sql_database psql -U "$POSTGRES_USER" -d "$POSTGRES_DB" \
-    -tAc 'SELECT count(*) FROM "02_course_table"' 2>/dev/null || echo 0)
+dev_courses=$("${DOCKER[@]}" exec development_01_mongo_database mongosh --quiet \
+    -u "$MONGO_USER" -p "$MONGO_PASSWORD" --authenticationDatabase admin \
+    --eval "db.getSiblingDB('$MONGO_DB').getCollection('courses').countDocuments({})" \
+    2>/dev/null || echo 0)
 if [ "${dev_courses//[[:space:]]/}" = "0" ]; then
-    dump_restore staging_01_postgres_sql_database development_01_postgres_sql_database \
-        "$POSTGRES_USER" "$POSTGRES_DB"
-    echo "Copied courses into development_01_postgres_sql_database."
+    copy_db "$DEV_NETWORK" staging_01_mongo_database development_01_mongo_database \
+        "$MONGO_USER" "$MONGO_PASSWORD" "$MONGO_DB"
+    echo "Copied courses into development_01_mongo_database."
 else
     echo "Development catalogue already has data; left as-is."
 fi
-if admin_ok staging_13_admin_postgres_sql_database "$ADMIN_POSTGRES_USER" "$ADMIN_POSTGRES_DB"; then
-    dump_restore staging_13_admin_postgres_sql_database development_13_admin_postgres_sql_database \
-        "$ADMIN_POSTGRES_USER" "$ADMIN_POSTGRES_DB"
-    provision_admin "$DEV_NETWORK" 13_admin_postgres_sql_database >/dev/null
-    echo "Copied admin data into development_13_admin_postgres_sql_database."
+if admin_ok staging_13_admin_mongo_database; then
+    copy_db "$DEV_NETWORK" staging_13_admin_mongo_database development_13_admin_mongo_database \
+        "$ADMIN_MONGO_USER" "$ADMIN_MONGO_PASSWORD" "$ADMIN_MONGO_DB"
+    provision_admin "$DEV_NETWORK" 13_admin_mongo_database >/dev/null
+    echo "Copied admin data into development_13_admin_mongo_database."
 fi
 
 echo "==> Deploying the full staging stack"

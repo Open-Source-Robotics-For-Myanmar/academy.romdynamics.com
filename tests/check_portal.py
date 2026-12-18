@@ -1,11 +1,14 @@
-"""Only runs inside tests/phase6.py with disposable PostgreSQL and mock Telegram."""
+"""Only runs inside tests/phase6.py with disposable MongoDB and mock Telegram."""
 import base64
 import io
 import os
 import time
 import ssl
+from urllib.parse import urlparse
+
 import httpx
-import psycopg
+from bson import json_util
+from pymongo import MongoClient
 from PIL import Image
 
 client = httpx.Client(base_url="http://00_nginx_proxy/api/", timeout=20,
@@ -31,11 +34,22 @@ def push(i, action, payment, actor=77):
     raise AssertionError("Callback timeout")
 
 
+def portal_db():
+    """Connect to the student database named in DATABASE_URL (MongoDB URI)."""
+    uri = os.environ["DATABASE_URL"]
+    name = (urlparse(uri).path.lstrip("/").split("?", 1)[0]
+            or os.environ.get("MONGO_DB", "romdynamics"))
+    return MongoClient(uri, serverSelectionTimeoutMS=5000, tz_aware=True)[name]
+
+
+db = portal_db()
+
+
 tls = ssl.create_default_context(cafile="/test-ca.pem")
 assert httpx.get("https://learn.romdynamics.com/api/pcd/rate",verify=tls).status_code == 200
 redirect = httpx.get("http://learn.romdynamics.com/api/courses/")
 assert redirect.status_code == 308 and redirect.headers["location"] == "https://learn.romdynamics.com/api/courses/"
-assert len(api("GET","courses/")["items"]) == 25
+assert len(api("GET","courses/")["items"]) == 27  # 21 course-list + 6 diploma entries
 assert api("GET","telegram-bot/health")["reviews"]
 api("GET","wallet/",status=401)
 profile = dict(phone_number="+95900000123",country="Myanmar",education_or_career="Engineering")
@@ -53,11 +67,10 @@ details["password"]="Changed-Example"
 token = api("POST","auth/signin",**details)["access_token"]
 other = api("POST","auth/signin",email="romdynamics@gmail.com",password="Example-test-1234")["access_token"]
 assert api("GET","auth/me",other)["role"] == "ADMIN"
-with psycopg.connect(os.environ["DATABASE_URL"]) as db:
-    assert db.execute('SELECT count(*) FROM "23_password_help_requests"').fetchone()[0] == 1
-    assert db.execute('SELECT country FROM "01_user_authentication_table" WHERE email=%s',(details["email"],)).fetchone()[0] == "Myanmar"
-    events = db.execute('SELECT event FROM "21_user_login_history_table"').fetchall()
-    assert all((e,) in events for e in ["SIGNUP","SIGNIN","SIGNIN_FAILED","LOGOUT","PASSWORD_RESET"])
+assert db["password_help_requests"].count_documents({}) == 1
+assert db["users"].find_one({"email": details["email"]})["country"] == "Myanmar"
+events = {doc["event"] for doc in db["login_history"].find({}, {"event": 1})}
+assert {"SIGNUP","SIGNIN","SIGNIN_FAILED","LOGOUT","PASSWORD_RESET"}.issubset(events)
 assert api("GET","wallet/",token)["balance"] == 0
 api("PUT","pcd/rate",token,status=403,mmk_per_pcd=10)
 selection = {"course_slug":"ai-crash-course","fee_index":0}
@@ -114,20 +127,28 @@ for database in ("student", "admin"):
     restored = api("POST",f"admin/backups/{made['name']}/restore",adm,
                    database=database,confirm=True)
     assert restored["ok"] is True
+# Every collection survives the backup/restore round-trip and stays queryable.
+assert db["users"].find_one({"email": details["email"]}) is not None
+assert db["password_help_requests"].count_documents({}) == 1
+assert db["login_history"].count_documents({}) >= 5
 
-# Phase 9: plain .sql downloads, including a single combined 'all' export.
+# Phase 9: plain JSON downloads, including a single combined 'all' export.
 everything = api("POST","admin/backups",adm,database="all")
 assert everything["database"] == "all" and len(everything["items"]) == 2
 assert {item["database"] for item in everything["items"]} == {"student","admin"}
-combined = api("GET","admin/backups/export",adm,database="all")
-assert b"PostgreSQL database dump" in combined
-assert b"-- === student database ===" in combined
-assert b"-- === admin database ===" in combined
-single = api("GET",f"admin/backups/{made['name']}/sql",adm)
-assert b"PostgreSQL database dump" in single
+combined = client.get("admin/backups/export",params={"database":"all"},
+                      headers={"Authorization":"Bearer "+adm})
+assert combined.status_code == 200
+all_export = json_util.loads(combined.content)
+assert all_export and b'"student"' in combined.content and b'"admin"' in combined.content
+single = client.get(f"admin/backups/{made['name']}/sql",
+                    headers={"Authorization":"Bearer "+adm})
+assert single.status_code == 200
+assert json_util.loads(single.content)
+assert ".json" in single.headers.get("content-disposition","")
 response = client.get("admin/backups/export",params={"database":"student"},
                       headers={"Authorization":"Bearer "+adm})
-assert response.status_code == 200 and ".sql" in response.headers.get(
+assert response.status_code == 200 and ".json" in response.headers.get(
     "content-disposition","")
 
 # Course outlines: seeded from the Markdown files and editable by admins only.
@@ -176,4 +197,4 @@ receipt["transaction_id"]="TX-ADMIN-CONSOLE"
 api("POST","payments/%s/submit" % admin_checkout["id"],token,**receipt)
 api("POST","admin/payments/%s/review" % admin_checkout["id"],adm,decision="APPROVED")
 assert float(api("GET","wallet/",token)["balance"]) > 100
-print("PASS: profile audit, user/payment management, auth, account history, checkout, owner isolation, mock Telegram, approval, duplicate prevention, rejection, rate changes, PCD balance, dedicated admin auth, both-database backup/restore, .sql downloads and editable course outlines")
+print("PASS: profile audit, user/payment management, auth, account history, checkout, owner isolation, mock Telegram, approval, duplicate prevention, rejection, rate changes, PCD balance, dedicated admin auth, both-database backup/restore, .json exports and editable course outlines")

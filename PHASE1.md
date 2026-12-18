@@ -6,7 +6,7 @@ This slice starts only the user/authentication path:
 
 - password sign up
 - password sign in
-- login history in PostgreSQL (success and failed attempts)
+- login history in MongoDB (success and failed attempts)
 - JWT access token
 - Telegram notification for successful sign up / sign in
 
@@ -21,7 +21,7 @@ Container and Compose service names use the folder names from
 | Service / container | Port |
 | --- | --- |
 | `00_nginx_proxy` | staging HTTP `80` |
-| `01_postgres_sql_database` | internal `5432` |
+| `01_mongo_database` | internal `27017` |
 | `03_user_authentication` | internal `8000` |
 | `06_telegram_bot_monitoring_api_logs` | internal `8000` |
 
@@ -69,7 +69,7 @@ Reset the phase 1 database with:
 docker compose down -v
 ```
 
-This deletes only `romdynamics-phase1_phase1_postgres_data`.
+This deletes only `romdynamics-phase1_phase1_mongo_data`.
 
 ## Verification performed
 
@@ -84,8 +84,8 @@ This deletes only `romdynamics-phase1_phase1_postgres_data`.
 - Wrong password → 401 and a `SIGNIN_FAILED` row.
 - Five failed sign-ins are followed by `429 Too Many Requests` with
   `Retry-After`; the correct password is also blocked during that window.
-- PostgreSQL contains `01_user_authentication_table` and
-  `21_user_login_history_table` with the expected rows.
+- MongoDB contains the `users` and `login_history` collections with the
+  expected documents.
 - The Telegram mock Bot API received successful sign-up/sign-in notifications;
   failed and rate-limited attempts did not send notifications.
 

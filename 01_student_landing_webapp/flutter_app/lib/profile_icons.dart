@@ -1,4 +1,4 @@
-// The 15 selectable profile icons stored as short names in PostgreSQL.
+// The 15 selectable profile icons stored as short names in MongoDB.
 
 import 'package:flutter/material.dart';
 

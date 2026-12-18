@@ -15,7 +15,7 @@ Stops and removes the development stack (containers + Compose network).
 Named volumes are kept by default.
 
 Options:
-  --volumes    Also delete the PostgreSQL/admin/backup volumes (all data).
+  --volumes    Also delete the MongoDB/admin/backup volumes (all data).
   --images     Also remove the locally built images.
   -h, --help   Show this help.
 EOF
@@ -46,7 +46,7 @@ if [ "$remove_images" -eq 1 ]; then
     down_args+=(--rmi local)
 fi
 if [ "$purge_data" -eq 1 ]; then
-    echo "WARNING: --volumes deletes phase1_postgres_data, phase1_admin_postgres_data and phase1_admin_backups." >&2
+    echo "WARNING: --volumes deletes phase1_mongo_data, phase1_admin_mongo_data and phase1_admin_backups." >&2
     if [ -t 0 ]; then
         read -r -p "Type DELETE to confirm: " confirm
         [ "$confirm" = "DELETE" ] || { echo "Aborted."; exit 1; }

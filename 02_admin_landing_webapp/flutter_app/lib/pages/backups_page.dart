@@ -58,7 +58,7 @@ class _BackupsPageState extends State<BackupsPage> {
       await _load();
       if (!mounted) return;
 
-      // The browser saves the .sql immediately: no separate download click.
+      // The browser saves the .json immediately: no separate download click.
       // `all` exports both databases into one file.
       final download = await widget.api.exportSql(_database);
       downloadBytes(download.bytes, download.name);
@@ -181,7 +181,7 @@ class _BackupsPageState extends State<BackupsPage> {
           const SizedBox(height: AdminSpace.sm),
           const Text(
             'Backups are stored in the shared phase1_admin_backups volume and '
-            'download as plain .sql files. Choosing "all" exports both the '
+            'download as JSON (.json) files. Choosing "all" exports both the '
             'student and admin databases. A restore overwrites the selected '
             'database and needs confirmation.',
             style: TextStyle(fontSize: 12),
@@ -229,7 +229,7 @@ class _BackupsPageState extends State<BackupsPage> {
                                 onPressed:
                                     _working ? null : () => _download(file),
                                 icon: const Icon(Icons.download_outlined),
-                                label: const Text('Download .sql'),
+                                label: const Text('Download .json'),
                               ),
                               OutlinedButton.icon(
                                 onPressed:

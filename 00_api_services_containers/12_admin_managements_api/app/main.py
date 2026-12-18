@@ -1,9 +1,10 @@
-"""Administration API: backup, restore and SQL export for both databases.
+"""Administration API: backup, restore and JSON export for both databases.
 
 The student portal database and the private admin database are backed up as
-custom-format pg_dump files in a shared volume. Restores replace the contents
-of the selected database and must be confirmed explicitly. Backups can be
-downloaded as plain ``.sql`` files, including a combined export for ``all``.
+JSON files (via ``bson.json_util``) in a shared volume. Restores replace the
+contents of the selected database and must be confirmed explicitly. Backups
+can be downloaded as plain ``.json`` files, including a combined export for
+``all``.
 """
 
 from __future__ import annotations
@@ -11,18 +12,17 @@ from __future__ import annotations
 import json
 import os
 import re
-import subprocess
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Literal
-from urllib.parse import unquote, urlparse
 
 import httpx
+from bson import json_util
 from fastapi import Depends, FastAPI, Header, HTTPException, Query
 from fastapi.responses import Response
-from psycopg import connect
-from psycopg.rows import dict_row
 from pydantic import BaseModel, Field
+
+from db import get_db, next_id, utcnow
 
 app = FastAPI(title="Admin management API", root_path="/api/admin")
 
@@ -31,8 +31,10 @@ AUTH_SERVICE_URL = os.getenv(
     "AUTH_SERVICE_URL", "http://03_user_authentication:8000"
 ).rstrip("/")
 
+# Service 12 keeps its historical variable names, but they now hold Mongo URIs.
+# Fall back to DATABASE_URL so the shared ``get_db`` helper also works.
 DATABASES = {
-    "student": os.getenv("STUDENT_DATABASE_URL", ""),
+    "student": os.getenv("STUDENT_DATABASE_URL") or os.getenv("DATABASE_URL", ""),
     "admin": os.getenv("ADMIN_DATABASE_URL", ""),
 }
 
@@ -71,69 +73,82 @@ def require_admin(authorization: str | None = Header(None)) -> dict:
     return user
 
 
-def db_connect_student():
-    from psycopg import connect
-    from psycopg.rows import dict_row
-    return connect(DATABASES["student"], row_factory=dict_row)
+# ---------------------------------------------------------------------------
+# Mongo access (mirrors the old db_connect_student / connection_env helpers)
+# ---------------------------------------------------------------------------
+
+_INDEXES_READY: set[str] = set()
 
 
-def connection_env(database: str) -> tuple[dict[str, str], str]:
-    url = DATABASES.get(database, "")
-    if not url:
-        raise HTTPException(503, f"{database} database is not configured.")
-    parsed = urlparse(url)
-    name = parsed.path.lstrip("/")
-    if not name:
-        raise HTTPException(503, f"{database} database name is missing.")
-    env = dict(os.environ)
-    env["PGPASSWORD"] = unquote(parsed.password or "")
-    return env, name
-
-
-def args(database: str) -> list[str]:
-    url = DATABASES.get(database, "")
-    parsed = urlparse(url)
-    return [
-        "-h", parsed.hostname or "localhost",
-        "-p", str(parsed.port or 5432),
-        "-U", unquote(parsed.username or ""),
-    ]
-
-
-def run(command: list[str], env: dict[str, str]) -> None:
+def _ensure_indexes(db) -> None:
+    """Create the contract indexes once per database (idempotent)."""
+    if db.name in _INDEXES_READY:
+        return
     try:
-        result = subprocess.run(
-            command, env=env, capture_output=True, text=True, timeout=120, check=True
+        db["courses"].create_index("slug", unique=True)
+        db["users"].create_index("email", unique=True)
+        db["admins"].create_index("email", unique=True)
+        db["wallets"].create_index("payment_id", unique=True)
+        db["course_payments"].create_index(
+            "transaction_id",
+            unique=True,
+            partialFilterExpression={"transaction_id": {"$exists": True}},
         )
-    except subprocess.CalledProcessError as exc:
-        detail = (exc.stderr or exc.stdout or "Database command failed.").strip()[-500:]
-        raise HTTPException(502, detail)
-    except subprocess.TimeoutExpired:
-        raise HTTPException(504, "Database command timed out.")
+        db["auth_sessions"].create_index([("user_id", 1), ("expires_at", -1)])
+        db["login_history"].create_index([("user_id", 1), ("created_at", -1)])
+        db["profile_changes"].create_index([("user_id", 1), ("changed_at", -1)])
+        db["admin_sessions"].create_index([("admin_id", 1), ("expires_at", -1)])
+        db["admin_login_history"].create_index([("admin_id", 1), ("created_at", -1)])
+        db["course_payments"].create_index([("user_id", 1), ("created_at", -1)])
+        db["course_payments"].create_index([("status", 1), ("submitted_at", -1)])
+        db["wallets"].create_index("user_id")
+        db["payment_approvals"].create_index("payment_id")
+    except Exception:
+        # Index creation is best-effort at request time; the actual operation
+        # will surface a real connection problem if the database is down.
+        return
+    _INDEXES_READY.add(db.name)
 
 
-def run_output(command: list[str], env: dict[str, str]) -> bytes:
-    """Run a pg tool and return its stdout as raw bytes (SQL may not be UTF-8)."""
-    try:
-        result = subprocess.run(
-            command, env=env, capture_output=True, timeout=120, check=True
-        )
-    except subprocess.CalledProcessError as exc:
-        detail = (exc.stderr or exc.stdout or b"Database command failed.").decode(
-            "utf-8", "replace"
-        ).strip()[-500:]
-        raise HTTPException(502, detail)
-    except subprocess.TimeoutExpired:
-        raise HTTPException(504, "Database command timed out.")
-    return result.stdout
+def student_db(message: str = "Student database is not configured."):
+    """Student portal database."""
+    url = DATABASES.get("student", "")
+    if url:
+        db = get_db(url)
+    elif os.getenv("DATABASE_URL"):
+        db = get_db()  # shared helper reads DATABASE_URL
+    else:
+        raise HTTPException(503, message)
+    _ensure_indexes(db)
+    return db
 
 
-def sql_response(content: bytes, filename: str) -> Response:
-    """Send plain SQL straight to the browser as a file attachment."""
+def managed_db(database: str):
+    """Database selected by a backup/restore request.
+
+    Keeps the exact ``"<database> database is not configured."`` 503 message
+    that the old ``connection_env`` helper produced.
+    """
+    if database == "student":
+        return student_db("student database is not configured.")
+    if not DATABASES.get("admin"):
+        raise HTTPException(503, "admin database is not configured.")
+    db = get_db(env="ADMIN_DATABASE_URL")
+    _ensure_indexes(db)
+    return db
+
+
+# ---------------------------------------------------------------------------
+# Backups (Extended JSON dumps of every collection)
+# ---------------------------------------------------------------------------
+
+
+def json_response(content: bytes, filename: str) -> Response:
+    """Send a JSON backup straight to the browser as a file attachment."""
     safe = filename.replace('"', "").replace("\r", "").replace("\n", "")
     return Response(
         content=content,
-        media_type="application/sql",
+        media_type="application/json",
         headers={
             "Content-Disposition": f'attachment; filename="{safe}"',
             "Cache-Control": "private, no-store",
@@ -141,23 +156,31 @@ def sql_response(content: bytes, filename: str) -> Response:
     )
 
 
-def sql_dump(database: str) -> bytes:
-    env, name = connection_env(database)
-    return run_output(["pg_dump", *args(database), "-Fp", name], env)
+def dump_data(database: str, db=None) -> dict[str, list]:
+    """Return every collection of the selected database as plain Python data."""
+    db = db if db is not None else managed_db(database)
+    data: dict[str, list] = {}
+    for name in db.list_collection_names():
+        if name.startswith("system."):
+            continue
+        data[name] = list(db[name].find())
+    return data
 
 
-def combined_sql() -> bytes:
-    """One .sql file carrying both databases when 'all' is selected."""
-    chunks: list[bytes] = []
-    for database in ("student", "admin"):
-        chunks.append(f"-- === {database} database ===\n".encode("utf-8"))
-        chunks.append(sql_dump(database))
-        chunks.append(b"\n")
-    return b"".join(chunks)
+def json_dump(database: str, db=None) -> bytes:
+    return json_util.dumps(
+        dump_data(database, db), ensure_ascii=False, indent=2
+    ).encode("utf-8")
+
+
+def combined_json() -> bytes:
+    """One .json file carrying both databases when 'all' is selected."""
+    content = {"student": dump_data("student"), "admin": dump_data("admin")}
+    return json_util.dumps(content, ensure_ascii=False, indent=2).encode("utf-8")
 
 
 def backup_path(name: str) -> Path:
-    if not name or "/" in name or "\\" in name or ".." in name or not name.endswith(".dump"):
+    if not name or "/" in name or "\\" in name or ".." in name or not name.endswith(".json"):
         raise HTTPException(400, "Invalid backup name.")
     path = BACKUP_DIR / name
     if not path.is_file():
@@ -175,11 +198,106 @@ def health():
     }
 
 
-def student_connection():
-    url = DATABASES.get("student", "")
-    if not url:
-        raise HTTPException(503, "Student database is not configured.")
-    return connect(url, row_factory=dict_row)
+def _create_one(database: str) -> dict:
+    BACKUP_DIR.mkdir(parents=True, exist_ok=True)
+    db = managed_db(database)
+    target = BACKUP_DIR / (
+        f"{database}-{db.name}-{datetime.now(timezone.utc):%Y%m%dT%H%M%SZ}.json"
+    )
+    target.write_bytes(json_dump(database, db))
+    return {"name": target.name, "database": database, "size": target.stat().st_size}
+
+
+@app.post("/backups")
+def create_backup(payload: BackupRequest, _admin=Depends(require_admin)):
+    if payload.database == "all":
+        items = [_create_one(database) for database in ("student", "admin")]
+        return {"database": "all", "items": items}
+    item = _create_one(payload.database)
+    # Keep the single-database response shape for existing clients while also
+    # exposing `items` so the console can treat every selection the same way.
+    return {"database": payload.database, "items": [item], **item}
+
+
+@app.get("/backups")
+def list_backups(_admin=Depends(require_admin)):
+    BACKUP_DIR.mkdir(parents=True, exist_ok=True)
+    items = []
+    for path in sorted(BACKUP_DIR.glob("*.json"), reverse=True):
+        stat = path.stat()
+        items.append({
+            "name": path.name,
+            "database": path.name.split("-", 1)[0],
+            "size": stat.st_size,
+            "modified": datetime.fromtimestamp(stat.st_mtime, timezone.utc).isoformat(),
+        })
+    return {"items": items}
+
+
+@app.get("/backups/export")
+def export_backup(
+    database: Literal["student", "admin", "all"] = Query("all"),
+    _admin=Depends(require_admin),
+):
+    """Generate a fresh JSON export and let the browser save it directly."""
+    content = combined_json() if database == "all" else json_dump(database)
+    stamp = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ")
+    return json_response(content, f"{database}-backup-{stamp}.json")
+
+
+@app.get("/backups/{name}/sql")
+def download_backup_sql(name: str, _admin=Depends(require_admin)):
+    """Download a stored JSON backup.
+
+    The ``/sql`` path is kept verbatim for the existing Flutter client; the
+    payload is now Extended JSON with a ``.json`` filename.
+    """
+    path = backup_path(name)
+    return json_response(path.read_bytes(), f"{path.stem}.json")
+
+
+@app.post("/backups/{name}/restore")
+def restore_backup(
+    name: str, payload: RestoreRequest, _admin=Depends(require_admin)
+):
+    if not payload.confirm:
+        raise HTTPException(400, "Restoring a database requires confirmation.")
+    path = backup_path(name)
+    db = managed_db(payload.database)
+    try:
+        content = json_util.loads(path.read_text(encoding="utf-8"))
+    except Exception:
+        raise HTTPException(502, "Backup file is not a valid JSON dump.")
+
+    # A combined export nests collections under "student"/"admin"; a regular
+    # backup stores a flat collection-name -> documents map.
+    collections = content.get(payload.database) if isinstance(content, dict) else None
+    if not isinstance(collections, dict):
+        collections = content
+    if not isinstance(collections, dict):
+        raise HTTPException(502, "Backup file is not a valid JSON dump.")
+
+    try:
+        for collection_name, docs in collections.items():
+            if not isinstance(docs, list):
+                continue
+            collection = db[collection_name]
+            collection.delete_many({})
+            if docs:
+                collection.insert_many(docs)
+    except HTTPException:
+        raise
+    except Exception as exc:
+        raise HTTPException(502, f"Restore failed: {exc}"[-500:])
+    # Re-create indexes on the freshly restored collections.
+    _INDEXES_READY.discard(db.name)
+    _ensure_indexes(db)
+    return {"ok": True, "database": payload.database, "restored_from": name}
+
+
+# ---------------------------------------------------------------------------
+# Course outline management (student portal database)
+# ---------------------------------------------------------------------------
 
 
 def check_slug(slug: str) -> None:
@@ -203,18 +321,20 @@ def count_outline_videos(nodes: list) -> int:
 
 @app.get("/courses")
 def list_courses(_admin=Depends(require_admin)):
-    with student_connection() as conn:
-        rows = conn.execute(
-            'SELECT slug, data FROM "02_course_table" ORDER BY data->>\'course_id\''
-        ).fetchall()
+    rows = list(student_db()["courses"].find({}, {"slug": 1, "data": 1}))
+    # Match the old ORDER BY data->>'course_id' (NULLS LAST).
+    rows.sort(key=lambda row: (
+        (row.get("data") or {}).get("course_id") is None,
+        str((row.get("data") or {}).get("course_id") or ""),
+    ))
     items = []
     for row in rows:
-        data = row["data"]
+        data = row.get("data") or {}
         outline = data.get("outline") or {}
         items.append({
-            "slug": row["slug"],
+            "slug": row.get("slug"),
             "course_id": data.get("course_id", ""),
-            "title": data.get("title", row["slug"]),
+            "title": data.get("title", row.get("slug")),
             "total_videos": outline.get("total_videos", 0),
             "sections": len(outline.get("sections") or []),
         })
@@ -224,13 +344,12 @@ def list_courses(_admin=Depends(require_admin)):
 @app.get("/courses/{slug}/outline")
 def get_course_outline(slug: str, _admin=Depends(require_admin)):
     check_slug(slug)
-    with student_connection() as conn:
-        row = conn.execute(
-            'SELECT data FROM "02_course_table" WHERE slug = %s', (slug,)
-        ).fetchone()
+    row = student_db()["courses"].find_one({"slug": slug}, {"data.outline": 1})
     if row is None:
         raise HTTPException(404, "Course not found.")
-    outline = row["data"].get("outline") or {"total_videos": 0, "sections": []}
+    outline = (row.get("data") or {}).get("outline") or {
+        "total_videos": 0, "sections": []
+    }
     return {"slug": slug, "outline": outline}
 
 
@@ -246,160 +365,77 @@ def save_course_outline(
     if len(json.dumps(outline, ensure_ascii=False)) > 4_000_000:
         raise HTTPException(400, "Outline is too large.")
     outline["total_videos"] = count_outline_videos(sections)
-    with student_connection() as conn:
-        result = conn.execute(
-            'UPDATE "02_course_table" '
-            "SET data = jsonb_set(data, '{outline}', %s::jsonb, true) "
-            "WHERE slug = %s",
-            (json.dumps(outline, ensure_ascii=False), slug),
-        )
-        if result.rowcount == 0:
-            raise HTTPException(404, "Course not found.")
+    result = student_db()["courses"].update_one(
+        {"slug": slug}, {"$set": {"data.outline": outline}}
+    )
+    if result.matched_count == 0:
+        raise HTTPException(404, "Course not found.")
     return {"ok": True, "slug": slug, "total_videos": outline["total_videos"]}
-
-
-@app.get("/backups")
-def list_backups(_admin=Depends(require_admin)):
-    BACKUP_DIR.mkdir(parents=True, exist_ok=True)
-    items = []
-    for path in sorted(BACKUP_DIR.glob("*.dump"), reverse=True):
-        stat = path.stat()
-        items.append({
-            "name": path.name,
-            "database": path.name.split("-", 1)[0],
-            "size": stat.st_size,
-            "modified": datetime.fromtimestamp(stat.st_mtime, timezone.utc).isoformat(),
-        })
-    return {"items": items}
-
-
-def _create_one(database: str) -> dict:
-    BACKUP_DIR.mkdir(parents=True, exist_ok=True)
-    env, name = connection_env(database)
-    target = BACKUP_DIR / (
-        f"{database}-{name}-{datetime.now(timezone.utc):%Y%m%dT%H%M%SZ}.dump"
-    )
-    run(["pg_dump", *args(database), "-Fc", "-f", str(target), name], env)
-    return {"name": target.name, "database": database, "size": target.stat().st_size}
-
-
-@app.post("/backups")
-def create_backup(payload: BackupRequest, _admin=Depends(require_admin)):
-    if payload.database == "all":
-        items = [_create_one(database) for database in ("student", "admin")]
-        return {"database": "all", "items": items}
-    item = _create_one(payload.database)
-    # Keep the single-database response shape for existing clients while also
-    # exposing `items` so the console can treat every selection the same way.
-    return {"database": payload.database, "items": [item], **item}
-
-
-@app.get("/backups/export")
-def export_sql(
-    database: Literal["student", "admin", "all"] = Query("all"),
-    _admin=Depends(require_admin),
-):
-    """Generate a fresh plain-SQL export and let the browser save it directly."""
-    content = combined_sql() if database == "all" else sql_dump(database)
-    stamp = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ")
-    return sql_response(content, f"{database}-backup-{stamp}.sql")
-
-
-@app.get("/backups/{name}/sql")
-def download_backup_sql(name: str, _admin=Depends(require_admin)):
-    """Convert a stored custom-format dump to a plain .sql download."""
-    path = backup_path(name)
-    content = run_output(
-        ["pg_restore", "-f", "-", "--no-owner", str(path)], dict(os.environ)
-    )
-    return sql_response(content, f"{path.stem}.sql")
-
-
-@app.post("/backups/{name}/restore")
-def restore_backup(
-    name: str, payload: RestoreRequest, _admin=Depends(require_admin)
-):
-    if not payload.confirm:
-        raise HTTPException(400, "Restoring a database requires confirmation.")
-    path = backup_path(name)
-    env, target = connection_env(payload.database)
-    run(
-        ["pg_restore", "--clean", "--if-exists", "--no-owner",
-         *args(payload.database), "-d", target, str(path)],
-        env,
-    )
-    return {"ok": True, "database": payload.database, "restored_from": name}
 
 
 # ---------------------------------------------------------------------------
 # User/payment management for the admin console (student portal database)
 # ---------------------------------------------------------------------------
 
-STUDENT_USERS = '"01_user_authentication_table"'
-STUDENT_PAYMENTS = '"04_courses_payment_table"'
-STUDENT_SESSIONS = '"22_auth_sessions"'
-PROFILE_CHANGES = '"24_user_profile_change_table"'
-
 
 @app.get("/summary")
 def summary(_admin=Depends(require_admin)):
-    with db_connect_student() as conn:
-        counts = conn.execute(f"""
-            SELECT
-              (SELECT count(*) FROM {STUDENT_USERS}) AS users,
-              (SELECT count(*) FROM {STUDENT_USERS} WHERE is_active) AS active,
-              (SELECT count(*) FROM {STUDENT_USERS} WHERE NOT is_active) AS locked,
-              (SELECT count(*) FROM {STUDENT_SESSIONS}
-                WHERE revoked_at IS NULL AND expires_at > now()) AS sessions,
-              (SELECT count(*) FROM {STUDENT_PAYMENTS} WHERE status='PENDING') AS pending,
-              (SELECT count(*) FROM {STUDENT_PAYMENTS} WHERE status='APPROVED') AS approved
-        """).fetchone()
+    db = student_db()
+    now = utcnow()
     return {
-        "users": counts["users"],
-        "activeUsers": counts["active"],
-        "lockedUsers": counts["locked"],
-        "pendingPayments": counts["pending"],
-        "approvedPayments": counts["approved"],
-        "activeSessions": counts["sessions"],
+        "users": db["users"].count_documents({}),
+        "activeUsers": db["users"].count_documents({"is_active": True}),
+        "lockedUsers": db["users"].count_documents({"is_active": False}),
+        "pendingPayments": db["course_payments"].count_documents({"status": "PENDING"}),
+        "approvedPayments": db["course_payments"].count_documents({"status": "APPROVED"}),
+        "activeSessions": db["auth_sessions"].count_documents({
+            "revoked_at": None, "expires_at": {"$gt": now},
+        }),
     }
 
 
 @app.get("/users")
 def users(q: str = "", status: str = "all", _admin=Depends(require_admin)):
-    where = []
-    params: list[object] = []
+    db = student_db()
+    filters: dict[str, Any] = {}
     if q:
-        where.append("(lower(u.email) LIKE %s OR lower(u.full_name) LIKE %s)")
-        params += [f"%{q.lower()}%", f"%{q.lower()}%"]
+        pattern = re.compile(re.escape(q.lower()), re.IGNORECASE)
+        filters["$or"] = [{"email": pattern}, {"full_name": pattern}]
     if status == "locked":
-        where.append("NOT u.is_active")
+        filters["is_active"] = False
     elif status == "active":
-        where.append("u.is_active")
+        filters["is_active"] = True
     elif status == "pending":
-        where.append("u.email_verified_at IS NULL")
-    clause = f"WHERE {' AND '.join(where)}" if where else ""
-    with db_connect_student() as conn:
-        rows = conn.execute(f"""
-            SELECT u.id,u.full_name,u.email,u.role,u.is_active,u.email_verified_at,
-                   u.icon,u.created_at,
-                   (SELECT max(s.expires_at) FROM {STUDENT_SESSIONS} s
-                     WHERE s.user_id=u.id AND s.revoked_at IS NULL AND s.expires_at>now())
-                   AS last_session
-            FROM {STUDENT_USERS} u {clause}
-            ORDER BY u.id DESC LIMIT 200
-        """, tuple(params)).fetchall()
+        filters["email_verified_at"] = None
+
+    rows = list(db["users"].find(filters).sort("id", -1).limit(200))
+    now = utcnow()
+    user_ids = [row.get("id") for row in rows]
+    last_sessions: dict[Any, Any] = {}
+    for session in db["auth_sessions"].find(
+        {
+            "user_id": {"$in": user_ids},
+            "revoked_at": None,
+            "expires_at": {"$gt": now},
+        },
+        {"user_id": 1, "expires_at": 1},
+    ).sort("expires_at", -1):
+        last_sessions.setdefault(session.get("user_id"), session.get("expires_at"))
+
     return {
         "items": [
             {
-                "id": row["id"],
-                "fullName": row["full_name"],
-                "email": row["email"],
-                "role": row["role"],
-                "locked": not row["is_active"],
-                "approved": row["email_verified_at"] is not None,
+                "id": row.get("id"),
+                "fullName": row.get("full_name"),
+                "email": row.get("email"),
+                "role": row.get("role"),
+                "locked": not row.get("is_active"),
+                "approved": row.get("email_verified_at") is not None,
                 "icon": row.get("icon"),
-                "lastSignIn": row["last_session"].isoformat() if row["last_session"] else None,
-                "createdAt": row["created_at"].isoformat() if row["created_at"] else None,
+                "lastSignIn": (last_sessions[row["id"]].isoformat()
+                               if row.get("id") in last_sessions
+                               and last_sessions[row["id"]] is not None else None),
+                "createdAt": row["created_at"].isoformat() if row.get("created_at") else None,
             }
             for row in rows
         ]
@@ -414,78 +450,89 @@ class ApproveRequest(BaseModel):
     approved: bool
 
 
-def audit_user_change(conn, user_id: int, field: str, old, new) -> None:
-    conn.execute(
-        f"""INSERT INTO {PROFILE_CHANGES}
-            (user_id,field,old_value,new_value,changed_by) VALUES (%s,%s,%s,%s,'ADMIN')""",
-        (user_id, field, str(old).lower() if old is not None else None,
-         str(new).lower() if new is not None else None),
-    )
+def audit_user_change(db, user_id: int, field: str, old, new) -> None:
+    db["profile_changes"].insert_one({
+        "id": next_id(db, "profile_changes"),
+        "user_id": user_id,
+        "field": field,
+        "old_value": str(old).lower() if old is not None else None,
+        "new_value": str(new).lower() if new is not None else None,
+        "changed_by": "ADMIN",
+        "changed_at": utcnow(),
+    })
 
 
 @app.post("/users/{user_id}/lock")
 def set_locked(user_id: int, payload: LockRequest, _admin=Depends(require_admin)):
-    with db_connect_student() as conn:
-        row = conn.execute(
-            f"SELECT id,is_active FROM {STUDENT_USERS} WHERE id=%s", (user_id,)
-        ).fetchone()
-        if not row:
-            raise HTTPException(404, "User not found.")
-        active = not payload.locked
-        if active != row["is_active"]:
-            conn.execute(
-                f"UPDATE {STUDENT_USERS} SET is_active=%s,updated_at=now() WHERE id=%s",
-                (active, user_id),
+    db = student_db()
+    users = db["users"]
+    row = users.find_one({"id": user_id}, {"id": 1, "is_active": 1})
+    if not row:
+        raise HTTPException(404, "User not found.")
+    active = not payload.locked
+    if active != row.get("is_active"):
+        users.update_one(
+            {"id": user_id},
+            {"$set": {"is_active": active, "updated_at": utcnow()}},
+        )
+        audit_user_change(db, user_id, "is_active", row.get("is_active"), active)
+        if payload.locked:
+            db["auth_sessions"].update_many(
+                {"user_id": user_id, "revoked_at": None},
+                {"$set": {"revoked_at": utcnow()}},
             )
-            audit_user_change(conn, user_id, "is_active", row["is_active"], active)
-            if payload.locked:
-                conn.execute(
-                    'UPDATE "22_auth_sessions" SET revoked_at=now() '
-                    'WHERE user_id=%s AND revoked_at IS NULL', (user_id,)
-                )
-            conn.commit()
     return {"ok": True, "locked": payload.locked}
 
 
 @app.post("/users/{user_id}/approve")
 def set_approved(user_id: int, payload: ApproveRequest, _admin=Depends(require_admin)):
-    with db_connect_student() as conn:
-        row = conn.execute(
-            f"SELECT id,email_verified_at FROM {STUDENT_USERS} WHERE id=%s", (user_id,)
-        ).fetchone()
-        if not row:
-            raise HTTPException(404, "User not found.")
-        verified = None if not payload.approved else (row["email_verified_at"] or datetime.now(timezone.utc))
-        if verified != row["email_verified_at"]:
-            conn.execute(
-                f"UPDATE {STUDENT_USERS} SET email_verified_at=%s,updated_at=now() WHERE id=%s",
-                (verified, user_id),
-            )
-            audit_user_change(conn, user_id, "email_verified_at",
-                              row["email_verified_at"], verified)
-            conn.commit()
+    db = student_db()
+    users = db["users"]
+    row = users.find_one({"id": user_id}, {"id": 1, "email_verified_at": 1})
+    if not row:
+        raise HTTPException(404, "User not found.")
+    verified = None if not payload.approved else (
+        row.get("email_verified_at") or utcnow()
+    )
+    if verified != row.get("email_verified_at"):
+        users.update_one(
+            {"id": user_id},
+            {"$set": {"email_verified_at": verified, "updated_at": utcnow()}},
+        )
+        audit_user_change(
+            db, user_id, "email_verified_at", row.get("email_verified_at"), verified
+        )
     return {"ok": True, "approved": payload.approved}
 
 
 @app.get("/payments")
 def payments(_admin=Depends(require_admin)):
-    with db_connect_student() as conn:
-        rows = conn.execute(f"""
-            SELECT p.id,u.email,p.amount_mmk,p.status,p.submitted_at,p.course_title
-            FROM {STUDENT_PAYMENTS} p
-            JOIN {STUDENT_USERS} u ON u.id=p.user_id
-            WHERE p.status<>'DRAFT'
-            ORDER BY p.submitted_at DESC NULLS LAST LIMIT 200
-        """).fetchall()
+    db = student_db()
+    rows = list(
+        db["course_payments"].find(
+            {"status": {"$ne": "DRAFT"}},
+            {
+                "id": 1, "user_id": 1, "amount_mmk": 1, "status": 1,
+                "submitted_at": 1, "course_title": 1,
+            },
+        ).sort("submitted_at", -1).limit(200)
+    )
+    emails = {
+        user["id"]: user.get("email")
+        for user in db["users"].find(
+            {"id": {"$in": [row.get("user_id") for row in rows]}},
+            {"id": 1, "email": 1},
+        )
+    }
     return {
         "items": [
             {
-                "id": str(row["id"]),
-                "user": row["email"],
-                "amount": row["amount_mmk"],
-                "status": row["status"],
-                "submittedAt": row["submitted_at"].isoformat() if row["submitted_at"] else None,
-                "course": row["course_title"],
+                "id": str(row.get("id")),
+                "user": emails.get(row.get("user_id")),
+                "amount": row.get("amount_mmk"),
+                "status": row.get("status"),
+                "submittedAt": row["submitted_at"].isoformat() if row.get("submitted_at") else None,
+                "course": row.get("course_title"),
             }
             for row in rows
         ]
@@ -508,34 +555,36 @@ def review_payment(payment_id: str, payload: ReviewRequest,
     """
     reviewer = int(admin["id"])
     try:
-        with db_connect_student() as conn:
-            row = conn.execute(
-                f"""SELECT id,user_id,status,pcd FROM {STUDENT_PAYMENTS}
-                    WHERE id=%s FOR UPDATE""", (payment_id,)
-            ).fetchone()
-            if not row or row["status"] == "DRAFT":
-                raise HTTPException(404, "Payment not found.")
-            if row["status"] != "PENDING":
-                if row["status"] == payload.decision:
-                    return {"ok": True}
-                raise HTTPException(409, "Already reviewed.")
-            conn.execute(
-                """INSERT INTO "05_admin_payment_approval_table"
-                   (payment_id,admin_id,telegram_user_id,decision)
-                   VALUES (%s,NULL,%s,%s)""",
-                (payment_id, reviewer, payload.decision),
+        db = student_db()
+        payments = db["course_payments"]
+        row = payments.find_one({"id": payment_id})
+        if not row or row.get("status") == "DRAFT":
+            raise HTTPException(404, "Payment not found.")
+        if row.get("status") != "PENDING":
+            if row.get("status") == payload.decision:
+                return {"ok": True}
+            raise HTTPException(409, "Already reviewed.")
+        db["payment_approvals"].insert_one({
+            "payment_id": payment_id,
+            "admin_id": None,
+            "telegram_user_id": reviewer,
+            "decision": payload.decision,
+            "reviewed_at": utcnow(),
+        })
+        payments.update_one(
+            {"id": payment_id}, {"$set": {"status": payload.decision}}
+        )
+        if payload.decision == "APPROVED":
+            db["wallets"].update_one(
+                {"payment_id": payment_id},
+                {"$setOnInsert": {
+                    "payment_id": payment_id,
+                    "user_id": row.get("user_id"),
+                    "pcd": row.get("pcd", 0),
+                    "created_at": utcnow(),
+                }},
+                upsert=True,
             )
-            conn.execute(
-                f"UPDATE {STUDENT_PAYMENTS} SET status=%s WHERE id=%s",
-                (payload.decision, payment_id),
-            )
-            if payload.decision == "APPROVED":
-                conn.execute(
-                    """INSERT INTO "06_student_wallet_table"(payment_id,user_id,pcd)
-                       VALUES (%s,%s,%s) ON CONFLICT DO NOTHING""",
-                    (payment_id, row["user_id"], row["pcd"]),
-                )
-            conn.commit()
     except HTTPException:
         raise
     except Exception:
@@ -552,93 +601,88 @@ def review_payment(payment_id: str, payload: ReviewRequest,
         pass
     return {"ok": True, "decision": payload.decision}
 
+
 @app.get("/users/{user_id}")
 def user_detail(user_id: int, _admin=Depends(require_admin)):
-    with db_connect_student() as conn:
-        user = conn.execute(f"""
-            SELECT id,full_name,email,role,is_active,email_verified_at,
-                   phone_number,country,education_or_career,icon,
-                   created_at,updated_at
-            FROM {STUDENT_USERS} WHERE id=%s
-        """, (user_id,)).fetchone()
-        if not user:
-            raise HTTPException(404, "User not found.")
-        payments = conn.execute(f"""
-            SELECT id,course_slug,course_title,amount_mmk,pcd,status,
-                   transaction_id,submitted_at,created_at
-            FROM {STUDENT_PAYMENTS} WHERE user_id=%s AND status<>'DRAFT'
-            ORDER BY created_at DESC
-        """, (user_id,)).fetchall()
-        wallet = conn.execute(
-            'SELECT COALESCE(sum(pcd),0) AS balance, count(*) AS credits '
-            'FROM "06_student_wallet_table" WHERE user_id=%s', (user_id,)
-        ).fetchone()
-        logins = conn.execute(f"""
-            SELECT event,success,failure_reason,ip_address,created_at
-            FROM "21_user_login_history_table" WHERE user_id=%s
-            ORDER BY created_at DESC LIMIT 25
-        """, (user_id,)).fetchall()
-        changes = conn.execute(f"""
-            SELECT field,old_value,new_value,changed_by,changed_at
-            FROM {PROFILE_CHANGES} WHERE user_id=%s
-            ORDER BY changed_at DESC LIMIT 25
-        """, (user_id,)).fetchall()
-        sessions = conn.execute(f"""
-            SELECT count(*) AS n FROM {STUDENT_SESSIONS}
-            WHERE user_id=%s AND revoked_at IS NULL AND expires_at>now()
-        """, (user_id,)).fetchone()
+    db = student_db()
+    user = db["users"].find_one({"id": user_id})
+    if not user:
+        raise HTTPException(404, "User not found.")
+    payments = list(
+        db["course_payments"].find(
+            {"user_id": user_id, "status": {"$ne": "DRAFT"}}
+        ).sort("created_at", -1)
+    )
+    wallet_rows = list(db["wallets"].aggregate([
+        {"$match": {"user_id": user_id}},
+        {"$group": {
+            "_id": None,
+            "balance": {"$sum": "$pcd"},
+            "credits": {"$sum": 1},
+        }},
+    ]))
+    wallet = wallet_rows[0] if wallet_rows else {"balance": 0, "credits": 0}
+    logins = list(
+        db["login_history"].find({"user_id": user_id}).sort("created_at", -1).limit(25)
+    )
+    changes = list(
+        db["profile_changes"].find({"user_id": user_id}).sort("changed_at", -1).limit(25)
+    )
+    active_sessions = db["auth_sessions"].count_documents({
+        "user_id": user_id, "revoked_at": None, "expires_at": {"$gt": utcnow()},
+    })
 
     def iso(value):
         return value.isoformat() if value is not None else None
 
     return {
-        "id": user["id"],
-        "fullName": user["full_name"],
-        "email": user["email"],
-        "role": user["role"],
-        "locked": not user["is_active"],
-        "approved": user["email_verified_at"] is not None,
-        "phoneNumber": user["phone_number"],
-        "country": user["country"],
-        "educationOrCareer": user["education_or_career"],
-        "icon": user["icon"],
-        "createdAt": iso(user["created_at"]),
-        "activeSessions": sessions["n"],
+        "id": user.get("id"),
+        "fullName": user.get("full_name"),
+        "email": user.get("email"),
+        "role": user.get("role"),
+        "locked": not user.get("is_active"),
+        "approved": user.get("email_verified_at") is not None,
+        "phoneNumber": user.get("phone_number"),
+        "country": user.get("country"),
+        "educationOrCareer": user.get("education_or_career"),
+        "icon": user.get("icon"),
+        "createdAt": iso(user.get("created_at")),
+        "activeSessions": active_sessions,
         "wallet": {
-            "balance": float(wallet["balance"]),
-            "credits": wallet["credits"],
+            "balance": float(wallet.get("balance") or 0),
+            "credits": wallet.get("credits", 0),
         },
         "courses": [
             {
-                "paymentId": str(row["id"]),
-                "slug": row["course_slug"],
-                "title": row["course_title"],
-                "amountMmk": row["amount_mmk"],
-                "pcd": float(row["pcd"]),
-                "status": row["status"],
-                "transactionId": row["transaction_id"],
-                "submittedAt": iso(row["submitted_at"]),
-                "createdAt": iso(row["created_at"]),
+                "paymentId": str(row.get("id")),
+                "slug": row.get("course_slug"),
+                "title": row.get("course_title"),
+                "amountMmk": row.get("amount_mmk"),
+                "pcd": float(row.get("pcd") or 0),
+                "status": row.get("status"),
+                "transactionId": row.get("transaction_id"),
+                "submittedAt": iso(row.get("submitted_at")),
+                "createdAt": iso(row.get("created_at")),
             }
             for row in payments
         ],
         "logins": [
             {
-                "event": row["event"],
-                "success": row["success"],
-                "reason": row["failure_reason"],
-                "ip": row["ip_address"],
-                "at": iso(row["created_at"]),
+                "event": row.get("event"),
+                "success": row.get("success"),
+                "reason": row.get("failure_reason"),
+                "ip": row.get("ip_address"),
+                "at": iso(row.get("created_at")),
             }
             for row in logins
         ],
         "changes": [
             {
-                "field": row["field"],
-                "oldValue": row["old_value"],
-                "newValue": row["new_value"],
-                "changedBy": row["changed_by"],
-                "at": iso(row["changed_at"]),
+                "field": row.get("field"),
+                "oldValue": row.get("old_value"),
+                "newValue": row.get("new_value"),
+                "changedBy": row.get("changed_by"),
+                "at": iso(row.get("changed_at")),
             }
             for row in changes
         ],

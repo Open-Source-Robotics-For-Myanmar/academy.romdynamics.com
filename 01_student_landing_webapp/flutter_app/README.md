@@ -23,7 +23,7 @@ when serving it from another origin).
 
 ## Features
 
-- Course catalogue from PostgreSQL-backed `02_courses`, with search, category
+- Course catalogue from MongoDB-backed `02_courses`, with search, category
   filters, loading/empty/error states and responsive cards.
 - Course detail page with formats/fees, module outline, availability and an
   enrollment/contact flow.

@@ -6,10 +6,12 @@ services:
       APP_ENV: staging
       STAGING_DOMAIN: ${STAGING_DOMAIN:-studentportal.bynrobotics.com}
 
-  # Staging-only: pgAdmin reaches the database on the VPS host port 5433.
-  01_postgres_sql_database:
+  # Staging-only: MongoDB Compass / mongosh reaches the database on the VPS
+  # host port. Production and development never publish it outside the Compose
+  # network (see their empty overrides).
+  01_mongo_database:
     ports:
-      - "${POSTGRES_HOST_BIND:-0.0.0.0}:${POSTGRES_HOST_PORT:-5433}:5432"
+      - "${MONGO_HOST_BIND:-0.0.0.0}:${MONGO_HOST_PORT:-27017}:27017"
 
   # Staging-only: HTTP admin console at http://studentportal.bynrobotics.com:8080
   02_admin_landing_webapp:

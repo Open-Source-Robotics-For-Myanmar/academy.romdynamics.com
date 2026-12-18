@@ -4,11 +4,11 @@
 
 00_api_services_containers/00_nginx_proxy 
 00_api_services_containers/03_user_authentication 
-00_api_services_containers/01_postgres_sql_database
+00_api_services_containers/01_mongo_database
 00_api_services_containers/08_telegram_bot_monitoring_api_logs
 
 00_api_services_containers/00_nginx_proxy/README.md
-00_api_services_containers/01_postgres_sql_database/README.md 
+00_api_services_containers/01_mongo_database/README.md 
 00_api_services_containers/03_user_authentication/README.md 
 00_api_services_containers/08_telegram_bot_monitoring_api_logs/README.md တိုကို ဖတ်ပြီး 
 
@@ -26,7 +26,7 @@ containers များ၏ နာမည်နှင့် docker-compose မှ�
 
 01_student_landing_webapp/README.md ကိုဖတ်ပါ၊ ယခုအခါ landing page UI/UX Design စတင်ရေးသားမှာဖြစ်ပါတယ်။
 
-UI/UX Design ဟာ Coursera လိုဖြစ်ရမှာဖြစ်ပြီး၊ current phase 2 မှာတော့ http://learn.romdynamics.com/ မှ course အချက်အလက်များကို ယူထားပြီး 00_api_services_containers/01_postgres_sql_database အသုံးပြုကာ 
+UI/UX Design ဟာ Coursera လိုဖြစ်ရမှာဖြစ်ပြီး၊ current phase 2 မှာတော့ http://learn.romdynamics.com/ မှ course အချက်အလက်များကို ယူထားပြီး 00_api_services_containers/01_mongo_database အသုံးပြုကာ 
 
 ပုံတွေလိုအပ်ပါက online မှရှာဖွေပြီးထည့်သွင်းပေးထားရမှာဖြစ်ပါတယ်။ 
 
@@ -36,7 +36,7 @@ UI/UX Design ဟာ Coursera လိုဖြစ်ရမှာဖြစ်ပြ
 Phase 2 စတည်ဆောက်ရန်အတွက်၊ 
 
 01_student_landing_webapp/README.md 
-00_api_services_containers/01_postgres_sql_database/README.md
+00_api_services_containers/01_mongo_database/README.md
 00_api_services_containers/00_nginx_proxy/README.md
 00_api_services_containers/02_courses/README.md 
 00_api_services_containers/08_telegram_bot_monitoring_api_logs/README.md
@@ -47,7 +47,7 @@ Phase 2 စတည်ဆောက်ရန်အတွက်၊
 
 -- Phase 3: student_landing_webapp development 
 
-Phase 3 မှာတော့ အခု hardcode လုပ်ထားတဲ့ courses တွေကို 00_api_services_containers/01_postgres_sql_database/database_design/postgresql_database_design_v1/table.sql ထဲကိုထည့်ပါ။ 
+Phase 3 မှာတော့ အခု hardcode လုပ်ထားတဲ့ courses တွေကို 00_api_services_containers/01_mongo_database/database_design/mongodb_database_design_v1/01_Courses_video_list.md နဲ့ 02_diploma_courses.md ထဲကိုထည့်ပါ။ 01_mongo_database/seed_courses.py က အဲဒီနှစ်ဖိုင်ကိုဖတ်ပြီး courses collection ထဲကို seed လုပ်ပါတယ်။ 
 
 Mobile Phone , Tablet, Laptop Browser တို့မှ သုံးလို့ရအောင် UI,UX responsive ဖြစ်အောင် ဖန်တီးဖို့အတွက် အကောင်းဆုံး Flutter Material 3 ကိုသုံးပေးပါ။ Ref https://www.beercss.com/
 
@@ -94,9 +94,9 @@ Wallet page ကိုသီးသန့်ခွဲထုတ်ပြီးပ�
 Coin အမျိုးအစား က 
 Premium Credit Dingar အတိုကောက် (PCD) ဖြစ်ရပါမယ်။ 
 
-00_api_services_containers/01_postgres_sql_database မှာ database running ဖြစ်နေတဲ့အခါ အသုံးပြုနေတဲ့ sql file မတွေ့သေးပါဘူး။ 
+00_api_services_containers/01_mongo_database မှာ database running ဖြစ်နေတဲ့အခါ courses data ကို MongoDB collections ထဲမှာရှိနေရပါမယ်။
 
-00_api_services_containers/01_postgres_sql_database/database_design/postgresql_database_design_v1/table.sql ကိုအသုံးပြုနေတယ်ဆိုပါက 
+00_api_services_containers/01_mongo_database/seed_courses.py ကနေ 01_Courses_video_list.md နဲ့ 02_diploma_courses.md ကို seed လုပ်တယ်ဆိုပါက 
 
 login, logout, signup, တို့ကိုပြန်စစ်ပြီး၊ database နဲ့အလုပ်လုပ်နေသလားဆိုတာကို စစ်ဆေးပြီး database နဲ့ အလုပ်လုပ်နေအောင်ပြင်ဆင်ပါ။ 00_api_services_containers/03_user_authentication/README.md ဖတ်ပါ။ 
 
@@ -104,7 +104,7 @@ login, logout, signup, တို့ကိုပြန်စစ်ပြီး၊
 
 
 -   00_api_services_containers/00_nginx_proxy
--   00_api_services_containers/01_postgres_sql_database
+-   00_api_services_containers/01_mongo_database
 -   00_api_services_containers/02_courses
 -   00_api_services_containers/03_user_authentication
 -   00_api_services_containers/04_courses_payments
@@ -145,12 +145,12 @@ studentportal, adminportal နှစ်ခုစလုံးမှာဖန်�
 
 Phase 9 : 
 
-admin portal မှာ database backup file ကို download  ချနိုင်အောင်လုပ်ပေးပါ။ .sql ဖြစ်ရမယ်နော်။ 
+admin portal မှာ database backup file ကို download  ချနိုင်အောင်လုပ်ပေးပါ။ .json ဖြစ်ရမယ်နော်။ 
 
 student, admin လို့ခွဲထားတာအဆင်ပြေပေမယ့် admin user က all နဲ့ backup လုပ်ချင်တဲ့အခါ နှစ်ခုလုံး backup ဆွဲပေးနိုင်ရမယ်။ ပြီးရင် download ခလုပ်နှိပ်စရာ မလိုပဲ browser က တန်းပြီးဆွဲပေးနိုင်ရမယ်၊ download ခလုပ်လည်းထည့်ပေးထားရမယ်။ 
 
 
-~/Desktop/Git2/academy.romdynamics.com/00_api_services_containers/01_postgres_sql_database/database_design/postgresql_database_design_v1
+~/Desktop/Git2/academy.romdynamics.com/00_api_services_containers/01_mongo_database/database_design/mongodb_database_design_v1
 
 01_Courses_video_list.md
 02_diploma_courses.md

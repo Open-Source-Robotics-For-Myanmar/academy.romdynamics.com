@@ -1,24 +1,30 @@
-"""Shared dependencies for the student portal APIs."""
+"""Shared dependencies for the student portal APIs (MongoDB version).
+
+The portal services carry their own FastAPI app construction, but this module
+is kept mounted for the HTTP helpers and as a compatibility import for older
+deployments. ``db`` now returns a pymongo database instead of a SQL connection.
+"""
 import logging
 import os
 
 import httpx
-import psycopg
-from fastapi import Depends, FastAPI, Header, HTTPException
-from psycopg.rows import dict_row
+from fastapi import FastAPI, Header, HTTPException
+
+from db import get_db
 
 
 def db():
-    return psycopg.connect(os.environ["DATABASE_URL"], row_factory=dict_row)
+    """Return the student MongoDB database (same call site as before)."""
+    return get_db()
 
 
 def service(name, table):
+    """Build a portal app whose health check reads one collection document."""
     app = FastAPI(title=f"Student portal · {name}", root_path=f"/api/{name}")
 
     @app.get("/health")
     def health():
-        with db() as conn:
-            conn.execute(f'SELECT 1 FROM "{table}" LIMIT 1')
+        get_db()[table].find_one({}, {"_id": 1})
         return {"status": "ok", "service": name}
     return app
 

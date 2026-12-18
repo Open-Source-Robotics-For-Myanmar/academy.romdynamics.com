@@ -5,8 +5,8 @@ services:
     environment:
       APP_ENV: development
 
-  # Intentionally empty: the dev machine does not publish PostgreSQL.
-  01_postgres_sql_database: {}
+  # Intentionally empty: the dev machine does not publish MongoDB.
+  01_mongo_database: {}
 
   # Development: publish the admin console on the host so it is reachable at
   # http://localhost:8080 (the gateway only serves the student portal on 80).

@@ -18,8 +18,8 @@ services:
         read_only: true
         bind: {create_host_path: false}
 
-  # Intentionally empty: production never publishes PostgreSQL to the host.
-  01_postgres_sql_database: {}
+  # Intentionally empty: production never publishes MongoDB to the host.
+  01_mongo_database: {}
 
   # The admin console will be exposed through a private tunnel in a later phase.
   02_admin_landing_webapp: {}

@@ -29,7 +29,7 @@ docker compose up -d --build
 
 ## Environment
 
-Set `APP_ENV=staging` for http://studentportal.bynrobotics.com on port 80. Staging uses nginx over plain HTTP and does not require SSL certificates. For HTTPS, prepare the certificate files described in [the gateway guide](00_api_services_containers/00_nginx_proxy/README.md), set `APP_ENV=production`, then run the same `./deploy.sh` command. Both modes use the host's configured PostgreSQL volume. Use separate installations and credentials for real and test data.
+Set `APP_ENV=staging` for http://studentportal.bynrobotics.com on port 80. Staging uses nginx over plain HTTP and does not require SSL certificates. For HTTPS, prepare the certificate files described in [the gateway guide](00_api_services_containers/00_nginx_proxy/README.md), set `APP_ENV=production`, then run the same `./deploy.sh` command. Both modes use the host's configured MongoDB volume. Use separate installations and credentials for real and test data.
 
 For development on a machine without domain or DNS setup, run
 `./deploy_development_machine.sh`. It serves HTTP on port 80 as the default
@@ -40,9 +40,9 @@ For a staging server, run `./deploy_staging_server.sh`. This is the
 development/test one-command setup:
 
 1. creates `.env` from `.env.example` when it is missing — no manual copying;
-2. updates the passwords inside existing database volumes to match `.env`;
-3. starts `development_01_postgres_sql_database` and
-   `development_13_admin_postgres_sql_database` alongside the staging stack,
+2. keeps existing database volumes and uses the MongoDB credentials from `.env`;
+3. starts `development_01_mongo_database` and
+   `development_13_admin_mongo_database` alongside the staging stack,
    in their own Compose project (`romdynamics-phase1-dev-db`) with their own
    volumes, and seeds them from the staging databases;
 4. deploys the full staging stack over HTTP on port 80, without SSL.

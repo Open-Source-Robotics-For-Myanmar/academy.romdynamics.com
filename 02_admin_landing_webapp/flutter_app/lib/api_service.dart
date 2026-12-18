@@ -33,7 +33,7 @@ class AdminApiService {
 
   static const _tokenKey = 'admin_token';
   static const _timeout = Duration(seconds: 12);
-  // pg_dump/pg_restore can take well over a minute on a large database.
+  // JSON export/import can take well over a minute on a large database.
   static const _downloadTimeout = Duration(seconds: 180);
 
   String get token => prefs.getString(_tokenKey) ?? '';
@@ -91,14 +91,14 @@ class AdminApiService {
     final value = response.headers['content-disposition'] ?? '';
     final match = RegExp(r'filename="?([^";]+)"?').firstMatch(value);
     final name = match?.group(1)?.trim() ?? '';
-    return name.isEmpty ? 'backup.sql' : name;
+    return name.isEmpty ? 'backup.json' : name;
   }
 
-  /// GET a binary .sql response without going through the JSON decoder.
+  /// GET a binary .json response without going through the JSON decoder.
   Future<SqlDownload> downloadSql(String path,
       {Map<String, String>? query}) async {
     final headers = <String, String>{
-      'Accept': 'application/sql',
+      'Accept': 'application/json',
       if (token.isNotEmpty) 'Authorization': 'Bearer $token',
     };
     try {
@@ -259,7 +259,7 @@ class AdminApiService {
         query: <String, String>{'database': database},
       );
 
-  /// Convert one stored dump to a plain .sql file.
+  /// Convert one stored JSON backup to a downloadable .json file.
   Future<SqlDownload> downloadBackupSql(String name) => downloadSql(
         '/api/admin/backups/${Uri.encodeComponent(name)}/sql',
       );

@@ -12,10 +12,10 @@ usage() {
 Usage: ./undeploy_staging_server.sh [options]
 
 Stops and removes the staging stack (containers + Compose network).
-The PostgreSQL data volume is kept by default.
+The MongoDB data volume is kept by default.
 
 Options:
-  --volumes    Also delete the PostgreSQL/admin/backup volumes (all data).
+  --volumes    Also delete the MongoDB/admin/backup volumes (all data).
   --images     Also remove the locally built images.
   -h, --help   Show this help.
 EOF
@@ -46,7 +46,7 @@ if [ "$remove_images" -eq 1 ]; then
     down_args+=(--rmi local)
 fi
 if [ "$purge_data" -eq 1 ]; then
-    echo "WARNING: --volumes deletes phase1_postgres_data, phase1_admin_postgres_data and phase1_admin_backups." >&2
+    echo "WARNING: --volumes deletes phase1_mongo_data, phase1_admin_mongo_data and phase1_admin_backups." >&2
     if [ -t 0 ]; then
         read -r -p "Type DELETE to confirm: " confirm
         [ "$confirm" = "DELETE" ] || { echo "Aborted."; exit 1; }
@@ -59,6 +59,15 @@ fi
 
 echo "==> Stopping and removing staging containers"
 "${DC[@]}" "${down_args[@]}"
+
+# Legacy PostgreSQL containers from before the MongoDB migration are not part
+# of the current Compose project, so remove them explicitly when present.
+for legacy in staging_01_postgres_sql_database staging_13_admin_postgres_sql_database; do
+    if docker container inspect "$legacy" >/dev/null 2>&1; then
+        echo "==> Removing legacy container $legacy"
+        sudo docker rm -f "$legacy" >/dev/null 2>&1 || docker rm -f "$legacy" >/dev/null 2>&1 || true
+    fi
+done
 
 echo "==> Undeploy complete. Remaining containers:"
 "${DC[@]}" ps -a
