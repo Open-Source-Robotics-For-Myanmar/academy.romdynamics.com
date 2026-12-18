@@ -138,6 +138,7 @@ ensure_admin_db "docker compose" 13_admin_mongo_database \
     "$STAGING_NETWORK"
 
 echo "==> Deploying the full staging stack"
+./01_student_landing_webapp/build.sh
 "${DC[@]}" up -d --build --wait --wait-timeout 180 --remove-orphans
 
 echo "==> Starting development databases"
