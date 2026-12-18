@@ -67,6 +67,7 @@ class _ProfilePageState extends State<ProfilePage> {
       final user = await api.fetchProfile();
       final changes = await api.fetchProfileChanges();
       if (!mounted) return;
+      await AuthScope.of(context).applyProfile(user);
       _fullName.text = user.fullName;
       _email.text = user.email;
       _phone.text = user.phoneNumber ?? '';
@@ -190,7 +191,7 @@ class _ProfilePageState extends State<ProfilePage> {
     }
   }
 
-  Future<void> _closeAccount() async {
+  Future<void> _deleteAccount() async {
     final auth = AuthScope.of(context);
     final token = auth.accessToken;
     if (token == null || token.isEmpty) return;
@@ -199,15 +200,15 @@ class _ProfilePageState extends State<ProfilePage> {
     final password = await showDialog<String>(
       context: context,
       builder: (context) => AlertDialog(
-        title: const Text('Lock your account?'),
+        title: const Text('Delete account?'),
         content: Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             const Text(
-              'Your account will be locked and signed out. Course purchases, '
-              'wallet balance, and history will be retained. Contact the academy '
-              'if you need access restored.',
+              'Your account access will be removed. Course purchases, wallet '
+              'balance, and history will be retained. Contact the academy if '
+              'you need help with your account.',
             ),
             const SizedBox(height: AppSpacing.md),
             TextField(
@@ -236,7 +237,7 @@ class _ProfilePageState extends State<ProfilePage> {
                 Navigator.pop(context, controller.text);
               }
             },
-            child: const Text('Lock account'),
+            child: const Text('Delete account'),
           ),
         ],
       ),
@@ -266,7 +267,9 @@ class _ProfilePageState extends State<ProfilePage> {
     final user = AuthScope.of(context).user;
     return Scaffold(
       appBar: AppBar(
-        title: const Text('User profile'),
+        title: Text(
+          user?.fullName.isNotEmpty == true ? user!.fullName : 'User profile',
+        ),
         actions: <Widget>[
           IconButton(
             tooltip: 'Reload',
@@ -308,7 +311,7 @@ class _ProfilePageState extends State<ProfilePage> {
                                   const SizedBox(width: AppSpacing.md),
                                   Expanded(
                                     child: Text(
-                                      'Choose your icon',
+                                      user?.fullName ?? 'Student',
                                       style: Theme.of(context)
                                           .textTheme
                                           .titleMedium,
@@ -317,6 +320,14 @@ class _ProfilePageState extends State<ProfilePage> {
                                 ],
                               ),
                               const SizedBox(height: AppSpacing.md),
+                              Align(
+                                alignment: Alignment.centerLeft,
+                                child: Text(
+                                  'Choose your profile icon',
+                                  style: Theme.of(context).textTheme.bodyMedium,
+                                ),
+                              ),
+                              const SizedBox(height: AppSpacing.sm),
                               Wrap(
                                 spacing: AppSpacing.sm,
                                 runSpacing: AppSpacing.sm,
@@ -339,7 +350,7 @@ class _ProfilePageState extends State<ProfilePage> {
                                     TextFormField(
                                       controller: _fullName,
                                       decoration: const InputDecoration(
-                                        labelText: 'Username / full name',
+                                        labelText: 'Username',
                                         border: OutlineInputBorder(),
                                       ),
                                       validator: (value) =>
@@ -476,18 +487,18 @@ class _ProfilePageState extends State<ProfilePage> {
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
                               Text(
-                                'Close account',
+                                'Delete account',
                                 style: Theme.of(context).textTheme.titleMedium,
                               ),
                               const SizedBox(height: AppSpacing.xs),
                               const Text(
-                                'Close account means locking it. Your payment and learning history will be kept.',
+                                'Your course purchases, wallet balance, and learning history will be kept.',
                               ),
                               const SizedBox(height: AppSpacing.sm),
                               OutlinedButton.icon(
-                                onPressed: _busy ? null : _closeAccount,
-                                icon: const Icon(Icons.lock_outline),
-                                label: const Text('Lock account and sign out'),
+                                onPressed: _busy ? null : _deleteAccount,
+                                icon: const Icon(Icons.delete_outline),
+                                label: const Text('Delete account'),
                                 style: OutlinedButton.styleFrom(
                                   foregroundColor: Theme.of(context)
                                       .colorScheme

@@ -517,7 +517,7 @@ void main() {
   );
 
   testWidgets(
-    'Desktop sidebar scrolls to sections and opens a dedicated wallet',
+    'Desktop sidebar scrolls to sections and keeps wallet on the landing page',
     (tester) async {
       tester.view.devicePixelRatio = 1;
       tester.view.physicalSize = const Size(1440, 780);
@@ -533,8 +533,6 @@ void main() {
       final origin = tester.getTopLeft(dashboard);
       for (final (name, title) in [
         ('courses', 'Course catalogue'),
-        ('learning', 'From fundamentals to a working system.'),
-
         ('support', 'Questions before you enroll?'),
         ('dashboard', 'Learn by building the machines of tomorrow.'),
       ]) {
@@ -545,16 +543,47 @@ void main() {
         expect(tester.getTopLeft(dashboard), origin);
         expect(tester.getCenter(find.text(title)).dy, inInclusiveRange(0, 780));
       }
+      expect(find.byKey(const ValueKey('menu-learning')), findsNothing);
       await tester.tap(find.byKey(const ValueKey('menu-wallet')));
       await tester.pumpAndSettle();
-      expect(find.byType(WalletPage), findsOneWidget);
-      expect(find.text('Premium Credit Dingar (PCD)'), findsOneWidget);
-      expect(find.byKey(const ValueKey('menu-dashboard')), findsNothing);
-      await tester.pageBack();
-      await tester.pumpAndSettle();
+      expect(find.byType(WalletPage), findsNothing);
+      expect(
+        find.text('Sign in to see your PCD balance and wallet history.'),
+        findsOneWidget,
+      );
       expect(dashboard, findsOneWidget);
     },
   );
+
+  testWidgets('Desktop sidebar collapses to icons and expands with labels', (
+    tester,
+  ) async {
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(1440, 780);
+    addTearDown(tester.view.reset);
+    await tester.pumpWidget(
+      responsiveApp(
+        HomePage(coursesService: _FakeCourseService(_catalogCourses())),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    final courses = find.byKey(const ValueKey('menu-courses'));
+    expect(tester.widget<ListTile>(courses).title, isA<Text>());
+    await tester.tap(find.byTooltip('Collapse menu'));
+    await tester.pumpAndSettle();
+    expect(find.byTooltip('Expand menu'), findsOneWidget);
+    expect(courses, findsOneWidget);
+    expect(find.widgetWithText(ListTile, 'Courses'), findsNothing);
+    expect(tester.widget<IconButton>(courses).icon, isA<Icon>());
+
+    await tester.tap(courses);
+    await tester.pumpAndSettle();
+    expect(find.text('Course catalogue'), findsOneWidget);
+    await tester.tap(find.byTooltip('Expand menu'));
+    await tester.pumpAndSettle();
+    expect(find.widgetWithText(ListTile, 'Courses'), findsOneWidget);
+  });
 
   testWidgets(
     'Phone menu closes after navigating and remains reachable while scrolling',

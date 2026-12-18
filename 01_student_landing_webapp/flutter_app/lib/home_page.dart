@@ -10,6 +10,7 @@ import 'course_art.dart';
 import 'design_system.dart';
 import 'models.dart';
 import 'my_learning_section.dart';
+import 'my_wallet_section.dart';
 import 'widgets.dart';
 
 class HomePage extends StatefulWidget {
@@ -26,16 +27,28 @@ class _HomePageState extends State<HomePage> {
   late final CourseService _coursesService;
   final ScrollController _scrollController = ScrollController();
   final List<Course> _courses = <Course>[];
-  final _anchors = {
-    for (final item in _Destination.values)
-      if (item != _Destination.wallet) item: GlobalKey(),
-  };
+  final _anchors = {for (final item in _Destination.values) item: GlobalKey()};
+  Set<String> _ownedCourseSlugs = <String>{};
+  bool _learningLoaded = false;
+  bool _sidebarExpanded = true;
   _Destination _selected = _Destination.dashboard;
   final _search = TextEditingController();
 
   bool _loading = true;
   String? _error;
   String _category = 'All';
+  int? _lastUserId;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final userId = AuthScope.of(context).user?.id;
+    if (userId != _lastUserId) {
+      _lastUserId = userId;
+      _ownedCourseSlugs = <String>{};
+      _learningLoaded = userId == null;
+    }
+  }
 
   @override
   void initState() {
@@ -82,8 +95,12 @@ class _HomePageState extends State<HomePage> {
   }
 
   List<Course> get _filteredCourses {
+    if (AuthScope.of(context).isAuthenticated && !_learningLoaded) {
+      return const <Course>[];
+    }
     final query = _search.text.trim().toLowerCase();
     return _courses.where((course) {
+      if (_ownedCourseSlugs.contains(course.slug)) return false;
       final matchesCategory =
           _category == 'All' || course.category == _category;
       if (!matchesCategory) return false;
@@ -107,10 +124,6 @@ class _HomePageState extends State<HomePage> {
   }
 
   void _scrollTo(_Destination item) {
-    if (item == _Destination.wallet) {
-      Navigator.pushNamed(context, '/wallet');
-      return;
-    }
     final target = _anchors[item]!.currentContext;
     if (target == null) return;
     FocusManager.instance.primaryFocus?.unfocus();
@@ -139,12 +152,14 @@ class _HomePageState extends State<HomePage> {
         (offsets[_selected] ?? -1) >= metrics.pixels - 1) {
       return false;
     }
+    final visible = offsets.entries
+        .where((entry) => entry.value <= metrics.pixels + 1)
+        .toList();
     final active = metrics.extentAfter <= 1
         ? _Destination.support
-        : _Destination.values.lastWhere(
-            (item) => (offsets[item] ?? double.infinity) <= metrics.pixels + 1,
-            orElse: () => _Destination.dashboard,
-          );
+        : visible.isEmpty
+        ? _Destination.dashboard
+        : visible.reduce((a, b) => a.value >= b.value ? a : b).key;
     if (active != _selected) setState(() => _selected = active);
     return false;
   }
@@ -165,6 +180,9 @@ class _HomePageState extends State<HomePage> {
           selected: _selected,
           onSelect: _scrollTo,
           modal: !wide,
+          expanded: !wide || _sidebarExpanded,
+          onToggleExpanded: () =>
+              setState(() => _sidebarExpanded = !_sidebarExpanded),
         );
         return Scaffold(
           drawer: wide ? null : Drawer(child: SafeArea(child: menu)),
@@ -173,8 +191,12 @@ class _HomePageState extends State<HomePage> {
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
                 if (wide) ...[
-                  SizedBox(
-                    width: AppBreakpoints.sidebarWidth(constraints.maxWidth),
+                  AnimatedContainer(
+                    duration: const Duration(milliseconds: 180),
+                    curve: Curves.easeInOut,
+                    width: _sidebarExpanded
+                        ? AppBreakpoints.sidebarWidth(constraints.maxWidth)
+                        : 80,
                     child: menu,
                   ),
                   const VerticalDivider(width: 1),
@@ -182,10 +204,7 @@ class _HomePageState extends State<HomePage> {
                 Expanded(
                   child: Column(
                     children: [
-                      if (!wide)
-                        _BrandRow(
-                          onAccount: () => _scrollTo(_Destination.wallet),
-                        ),
+                      if (!wide) const _BrandRow(),
                       Expanded(child: _pageContent()),
                     ],
                   ),
@@ -222,13 +241,39 @@ class _HomePageState extends State<HomePage> {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
-                      if (auth.isAuthenticated && auth.accessToken != null)
-                        Align(
-                          alignment: Alignment.centerRight,
-                          child: StudentNotificationsButton(
-                            token: auth.accessToken!,
+                      if (auth.isAuthenticated &&
+                          auth.accessToken != null &&
+                          auth.user != null)
+                        Padding(
+                          padding: const EdgeInsets.only(bottom: AppSpacing.sm),
+                          child: Row(
+                            children: [
+                              Expanded(
+                                child: Text(
+                                  'Welcome, ${auth.user!.fullName}',
+                                  style: Theme.of(context)
+                                      .textTheme
+                                      .titleMedium,
+                                  overflow: TextOverflow.ellipsis,
+                                ),
+                              ),
+                              IconButton(
+                                tooltip: 'Profile: ${auth.user!.fullName}',
+                                onPressed: () =>
+                                    Navigator.pushNamed(context, '/profile'),
+                                icon: Avatar(user: auth.user!, size: 36),
+                              ),
+                              StudentNotificationsButton(
+                                token: auth.accessToken!,
+                              ),
+                            ],
                           ),
                         ),
+                      KeyedSubtree(
+                        key: _anchors[_Destination.wallet],
+                        child: MyWalletSection(token: auth.accessToken),
+                      ),
+                      gap,
                       KeyedSubtree(
                         key: _anchors[_Destination.dashboard],
                         child: Padding(
@@ -249,6 +294,15 @@ class _HomePageState extends State<HomePage> {
                           child: MyLearningSection(
                             token: auth.accessToken!,
                             courses: _courses,
+                            onOwnedSlugs: (slugs) {
+                              setState(() {
+                                _ownedCourseSlugs = slugs;
+                                _learningLoaded = true;
+                              });
+                            },
+                            onOwnershipError: () =>
+                                setState(() => _learningLoaded = false),
+                            onBrowse: () => _scrollTo(_Destination.courses),
                             onOpen: (course) => Navigator.of(context).push(
                               MaterialPageRoute<void>(
                                 builder: (_) =>
@@ -264,10 +318,7 @@ class _HomePageState extends State<HomePage> {
                         child: _coursesSection(),
                       ),
                       gap,
-                      KeyedSubtree(
-                        key: _anchors[_Destination.learning],
-                        child: _howItWorks(),
-                      ),
+                      _howItWorks(),
                       gap,
 
                       KeyedSubtree(
@@ -438,14 +489,37 @@ class _HomePageState extends State<HomePage> {
             ],
           )
         else if (visible.isEmpty)
-          EmptyState(
-            title: 'No courses match that search',
-            message: 'Try a different course, skill, or category, or clear the filters.',
-            action: FilledButton.tonal(
-              onPressed: _clearFilters,
-              child: const Text('Clear filters'),
-            ),
-          )
+          _learningLoaded || !AuthScope.of(context).isAuthenticated
+              ? EmptyState(
+                  title:
+                      _ownedCourseSlugs.isNotEmpty &&
+                          _search.text.trim().isEmpty &&
+                          _category == 'All'
+                      ? 'You already own the available courses'
+                      : 'No courses match that search',
+                  message:
+                      _ownedCourseSlugs.isNotEmpty &&
+                          _search.text.trim().isEmpty &&
+                          _category == 'All'
+                      ? 'Open My Learning to continue with your purchased courses.'
+                      : 'Try a different course, skill, or category, or clear the filters.',
+                  action: FilledButton.tonal(
+                    onPressed:
+                        _ownedCourseSlugs.isNotEmpty &&
+                            _search.text.trim().isEmpty &&
+                            _category == 'All'
+                        ? () => _scrollTo(_Destination.myLearning)
+                        : _clearFilters,
+                    child: Text(
+                      _ownedCourseSlugs.isNotEmpty &&
+                              _search.text.trim().isEmpty &&
+                              _category == 'All'
+                          ? 'Go to My Learning'
+                          : 'Clear filters',
+                    ),
+                  ),
+                )
+              : const LoadingState(message: 'Checking your courses…')
         else
           TweenAnimationBuilder<double>(
             key: ValueKey(_category),
@@ -801,8 +875,7 @@ class _ContactLine extends StatelessWidget {
 }
 
 class _BrandRow extends StatelessWidget {
-  const _BrandRow({required this.onAccount});
-  final VoidCallback onAccount;
+  const _BrandRow();
 
   @override
   Widget build(BuildContext context) {
@@ -820,11 +893,7 @@ class _BrandRow extends StatelessWidget {
           ],
         );
         final actions = user != null
-            ? IconButton(
-                tooltip: 'My account',
-                onPressed: onAccount,
-                icon: Avatar(user: user, size: 36),
-              )
+            ? const SizedBox.shrink()
             : width < 260
             ? IconButton(
                 tooltip: 'Sign in',
@@ -1182,8 +1251,7 @@ enum _Destination {
   dashboard('Dashboard', Icons.dashboard_outlined),
   myLearning('My Learning', Icons.school_outlined),
   courses('Courses', Icons.menu_book_outlined),
-  learning('Learning path', Icons.route_outlined),
-  wallet('Wallet', Icons.account_balance_wallet_outlined),
+  wallet('My Wallet', Icons.account_balance_wallet_outlined),
   support('Support', Icons.support_agent_rounded);
 
   const _Destination(this.label, this.icon);
@@ -1196,11 +1264,15 @@ class _StudentMenu extends StatelessWidget {
     required this.selected,
     required this.onSelect,
     required this.modal,
+    required this.expanded,
+    required this.onToggleExpanded,
   });
 
   final _Destination selected;
   final ValueChanged<_Destination> onSelect;
   final bool modal;
+  final bool expanded;
+  final VoidCallback onToggleExpanded;
 
   @override
   Widget build(BuildContext context) {
@@ -1240,60 +1312,101 @@ class _StudentMenu extends StatelessWidget {
                     Column(
                       crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
-                        Padding(
-                          padding: const EdgeInsets.only(left: 8),
-                          child: Row(
-                            children: [
-                              const BrandMark(size: 36),
-                              const SizedBox(width: 10),
-                              const Expanded(child: Wordmark()),
-                              if (modal)
-                                IconButton(
+                        if (expanded)
+                          Padding(
+                            padding: const EdgeInsets.only(left: 8),
+                            child: Row(
+                              children: [
+                                const BrandMark(size: 36),
+                                const SizedBox(width: 10),
+                                const Expanded(child: Wordmark()),
+                              ],
+                            ),
+                          ),
+                        Align(
+                          alignment: expanded
+                              ? Alignment.centerRight
+                              : Alignment.center,
+                          child: modal
+                              ? IconButton(
                                   tooltip: 'Close menu',
                                   onPressed: close,
                                   icon: const Icon(Icons.close_rounded),
+                                )
+                              : IconButton(
+                                  key: const ValueKey('toggle-sidebar'),
+                                  tooltip: expanded
+                                      ? 'Collapse menu'
+                                      : 'Expand menu',
+                                  onPressed: onToggleExpanded,
+                                  icon: Icon(
+                                    expanded
+                                        ? Icons.chevron_left_rounded
+                                        : Icons.chevron_right_rounded,
+                                  ),
                                 ),
-                            ],
-                          ),
                         ),
-                        Padding(
-                          padding: const EdgeInsets.fromLTRB(14, 32, 8, 10),
-                          child: Text(
-                            'STUDENT PORTAL',
-                            style: theme.textTheme.labelSmall?.copyWith(
-                              letterSpacing: 1.2,
-                              fontWeight: FontWeight.w700,
-                              color: scheme.onSurfaceVariant,
+                        if (expanded)
+                          Padding(
+                            padding: const EdgeInsets.fromLTRB(14, 32, 8, 10),
+                            child: Text(
+                              'STUDENT PORTAL',
+                              style: theme.textTheme.labelSmall?.copyWith(
+                                letterSpacing: 1.2,
+                                fontWeight: FontWeight.w700,
+                                color: scheme.onSurfaceVariant,
+                              ),
                             ),
                           ),
-                        ),
                         for (final item in destinations)
                           Padding(
                             padding: const EdgeInsets.symmetric(vertical: 2),
-                            child: ListTile(
-                              key: ValueKey('menu-${item.name}'),
-                              leading: Icon(item.icon, size: 22),
-                              title: Text(item.label),
-                              titleTextStyle: theme.textTheme.labelLarge,
-                              iconColor: scheme.onSurfaceVariant,
-                              minLeadingWidth: 22,
-                              contentPadding: const EdgeInsets.symmetric(
-                                horizontal: 14,
-                              ),
-                              shape: RoundedRectangleBorder(
-                                borderRadius: BorderRadius.circular(
-                                  AppRadii.sm,
-                                ),
-                              ),
-                              selected: selected == item,
-                              selectedColor: scheme.primary,
-                              selectedTileColor: scheme.primaryContainer
-                                  .withValues(alpha: .55),
-                              onTap: () {
-                                close();
-                                onSelect(item);
-                              },
-                            ),
+                            child: expanded
+                                ? ListTile(
+                                    key: ValueKey('menu-${item.name}'),
+                                    leading: Icon(item.icon, size: 22),
+                                    title: Text(item.label),
+                                    titleTextStyle: theme.textTheme.labelLarge,
+                                    iconColor: scheme.onSurfaceVariant,
+                                    minLeadingWidth: 22,
+                                    contentPadding: const EdgeInsets.symmetric(
+                                      horizontal: 14,
+                                    ),
+                                    shape: RoundedRectangleBorder(
+                                      borderRadius: BorderRadius.circular(
+                                        AppRadii.sm,
+                                      ),
+                                    ),
+                                    selected: selected == item,
+                                    selectedColor: scheme.primary,
+                                    selectedTileColor: scheme.primaryContainer
+                                        .withValues(alpha: .55),
+                                    onTap: () {
+                                      close();
+                                      onSelect(item);
+                                    },
+                                  )
+                                : Material(
+                                    color: selected == item
+                                        ? scheme.primaryContainer.withValues(
+                                            alpha: .55,
+                                          )
+                                        : Colors.transparent,
+                                    borderRadius: BorderRadius.circular(
+                                      AppRadii.sm,
+                                    ),
+                                    child: IconButton(
+                                      key: ValueKey('menu-${item.name}'),
+                                      tooltip: item.label,
+                                      onPressed: () => onSelect(item),
+                                      icon: Icon(
+                                        item.icon,
+                                        color: selected == item
+                                            ? scheme.primary
+                                            : scheme.onSurfaceVariant,
+                                      ),
+                                    ),
+                                  ),
                           ),
                       ],
                     ),
@@ -1302,42 +1415,72 @@ class _StudentMenu extends StatelessWidget {
                       children: [
                         const Divider(height: 36),
                         if (user != null) ...[
-                          Row(
-                            children: [
-                              Avatar(user: user, size: 34),
-                              const SizedBox(width: 10),
-                              Expanded(
-                                child: Text(
-                                  user.fullName,
-                                  style: theme.textTheme.titleSmall,
+                          if (expanded)
+                            Row(
+                              children: [
+                                Avatar(user: user, size: 34),
+                                const SizedBox(width: 10),
+                                Expanded(
+                                  child: Text(
+                                    user.fullName,
+                                    style: theme.textTheme.titleSmall,
+                                  ),
                                 ),
-                              ),
-                            ],
-                          ),
-                          ListTile(
-                            dense: true,
-                            leading: const Icon(Icons.person_outline),
-                            title: const Text('User profile'),
-                            onTap: () => open('/profile'),
-                          ),
-                          TextButton.icon(
-                            onPressed: () {
-                              close();
-                              auth.signOut();
-                            },
-                            icon: const Icon(Icons.logout_rounded),
-                            label: const Text('Sign out'),
-                          ),
+                              ],
+                            )
+                          else
+                            Center(child: Avatar(user: user, size: 34)),
+                          if (expanded)
+                            ListTile(
+                              dense: true,
+                              leading: const Icon(Icons.person_outline),
+                              title: const Text('User profile'),
+                              onTap: () => open('/profile'),
+                            )
+                          else
+                            IconButton(
+                              tooltip: 'User profile',
+                              onPressed: () => open('/profile'),
+                              icon: const Icon(Icons.person_outline),
+                            ),
+                          if (expanded)
+                            TextButton.icon(
+                              onPressed: () {
+                                close();
+                                auth.signOut();
+                              },
+                              icon: const Icon(Icons.logout_rounded),
+                              label: const Text('Sign out'),
+                            )
+                          else
+                            IconButton(
+                              tooltip: 'Sign out',
+                              onPressed: auth.signOut,
+                              icon: const Icon(Icons.logout_rounded),
+                            ),
                         ] else ...[
-                          FilledButton(
-                            onPressed: () => open('/sign-in'),
-                            child: const Text('Sign in'),
-                          ),
-                          const SizedBox(height: 8),
-                          OutlinedButton(
-                            onPressed: () => open('/sign-up'),
-                            child: const Text('Create account'),
-                          ),
+                          if (expanded) ...[
+                            FilledButton(
+                              onPressed: () => open('/sign-in'),
+                              child: const Text('Sign in'),
+                            ),
+                            const SizedBox(height: 8),
+                            OutlinedButton(
+                              onPressed: () => open('/sign-up'),
+                              child: const Text('Create account'),
+                            ),
+                          ] else ...[
+                            IconButton(
+                              tooltip: 'Sign in',
+                              onPressed: () => open('/sign-in'),
+                              icon: const Icon(Icons.login_rounded),
+                            ),
+                            IconButton(
+                              tooltip: 'Create account',
+                              onPressed: () => open('/sign-up'),
+                              icon: const Icon(Icons.person_add_alt_1_rounded),
+                            ),
+                          ],
                         ],
                       ],
                     ),

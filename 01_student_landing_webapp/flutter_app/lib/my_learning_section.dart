@@ -13,11 +13,17 @@ class MyLearningSection extends StatefulWidget {
     required this.token,
     required this.courses,
     required this.onOpen,
+    required this.onOwnedSlugs,
+    required this.onOwnershipError,
+    required this.onBrowse,
   });
 
   final String token;
   final List<Course> courses;
   final ValueChanged<Course> onOpen;
+  final ValueChanged<Set<String>> onOwnedSlugs;
+  final VoidCallback onOwnershipError;
+  final VoidCallback onBrowse;
 
   @override
   State<MyLearningSection> createState() => _MyLearningSectionState();
@@ -27,6 +33,7 @@ class _MyLearningSectionState extends State<MyLearningSection> {
   bool _busy = true;
   String? _error;
   List<Map<String, dynamic>> _items = const [];
+  List<Map<String, dynamic>> _pending = const [];
 
   @override
   void initState() {
@@ -43,19 +50,32 @@ class _MyLearningSectionState extends State<MyLearningSection> {
       final response = await PortalApi(widget.token)
           .request('/wallet/learning');
       final raw = response['items'];
+      final rawPending = response['pending'];
+      final items = raw is List
+          ? raw.whereType<Map>().map(Map<String, dynamic>.from).toList()
+          : <Map<String, dynamic>>[];
+      final pending = rawPending is List
+          ? rawPending.whereType<Map>().map(Map<String, dynamic>.from).toList()
+          : <Map<String, dynamic>>[];
       if (!mounted) return;
       setState(() {
-        _items = raw is List
-            ? raw.whereType<Map>().map(Map<String, dynamic>.from).toList()
-            : const [];
+        _items = items;
+        _pending = pending;
         _busy = false;
       });
+      widget.onOwnedSlugs(
+        {
+          ...items.map((item) => item['slug']?.toString() ?? ''),
+          ...pending.map((item) => item['slug']?.toString() ?? ''),
+        }..remove(''),
+      );
     } on ApiException catch (error) {
       if (!mounted) return;
       setState(() {
         _error = error.message;
         _busy = false;
       });
+      widget.onOwnershipError();
     }
   }
 
@@ -65,17 +85,43 @@ class _MyLearningSectionState extends State<MyLearningSection> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Row(
-          children: [
-            Expanded(
-              child: Text('My Learning', style: theme.textTheme.headlineSmall),
+        Card(
+          color: theme.colorScheme.primaryContainer,
+          child: Padding(
+            padding: const EdgeInsets.symmetric(
+              horizontal: AppSpacing.md,
+              vertical: AppSpacing.sm,
             ),
-            IconButton(
-              tooltip: 'Refresh My Learning',
-              onPressed: _busy ? null : _load,
-              icon: const Icon(Icons.refresh_rounded),
+            child: Row(
+              children: [
+                Icon(
+                  Icons.school_rounded,
+                  color: theme.colorScheme.primary,
+                  size: 30,
+                ),
+                const SizedBox(width: AppSpacing.sm),
+                Expanded(
+                  child: Text(
+                    'My Learning',
+                    style: theme.textTheme.headlineSmall?.copyWith(
+                      color: theme.colorScheme.primary,
+                      fontWeight: FontWeight.w800,
+                    ),
+                  ),
+                ),
+                if (_items.isNotEmpty)
+                  Chip(
+                    label: Text('${_items.length}'),
+                    visualDensity: VisualDensity.compact,
+                  ),
+                IconButton(
+                  tooltip: 'Refresh My Learning',
+                  onPressed: _busy ? null : _load,
+                  icon: const Icon(Icons.refresh_rounded),
+                ),
+              ],
             ),
-          ],
+          ),
         ),
         const SizedBox(height: AppSpacing.md),
         if (_busy)
@@ -97,81 +143,109 @@ class _MyLearningSectionState extends State<MyLearningSection> {
               ),
             ),
           )
-        else if (_items.isEmpty)
+        else if (_items.isEmpty && _pending.isEmpty)
           Card(
             child: Padding(
               padding: const EdgeInsets.all(AppSpacing.lg),
-              child: Row(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Icon(
-                    Icons.school_outlined,
-                    color: theme.colorScheme.primary,
-                    size: 30,
+                  Text(
+                    'You haven’t purchased a course yet.',
+                    style: theme.textTheme.titleMedium,
                   ),
-                  const SizedBox(width: AppSpacing.md),
-                  const Expanded(
-                    child: Text(
-                      'Courses you have purchased will appear here after your payment is approved.',
-                    ),
+                  const SizedBox(height: AppSpacing.xs),
+                  const Text(
+                    'Browse the catalogue and choose a course to get started.',
+                  ),
+                  const SizedBox(height: AppSpacing.sm),
+                  FilledButton.icon(
+                    onPressed: widget.onBrowse,
+                    icon: const Icon(Icons.menu_book_outlined),
+                    label: const Text('Browse courses'),
                   ),
                 ],
               ),
             ),
           )
         else
-          LayoutBuilder(
-            builder: (context, constraints) {
-              final width = constraints.maxWidth / 2;
-              return Wrap(
-                spacing: AppSpacing.md,
-                runSpacing: AppSpacing.md,
-                children: [
-                  for (final item in _items)
-                    SizedBox(
-                      width: constraints.maxWidth < 620
-                          ? constraints.maxWidth
-                          : width - AppSpacing.sm,
-                      child: Card(
-                        clipBehavior: Clip.antiAlias,
-                        child: ListTile(
-                          leading: CircleAvatar(
-                            backgroundColor: theme.colorScheme.primaryContainer,
-                            child: Icon(
-                              Icons.play_lesson_outlined,
-                              color: theme.colorScheme.primary,
+          Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              if (_items.isNotEmpty)
+                LayoutBuilder(
+                  builder: (context, constraints) {
+                    final width = constraints.maxWidth / 2;
+                    return Wrap(
+                      spacing: AppSpacing.md,
+                      runSpacing: AppSpacing.md,
+                      children: [
+                        for (final item in _items)
+                          SizedBox(
+                            width: constraints.maxWidth < 620
+                                ? constraints.maxWidth
+                                : width - AppSpacing.sm,
+                            child: Card(
+                              clipBehavior: Clip.antiAlias,
+                              child: ListTile(
+                                leading: CircleAvatar(
+                                  backgroundColor:
+                                      theme.colorScheme.primaryContainer,
+                                  child: Icon(
+                                    Icons.play_lesson_outlined,
+                                    color: theme.colorScheme.primary,
+                                  ),
+                                ),
+                                title: Text(
+                                  item['title']?.toString() ?? 'Course',
+                                  maxLines: 2,
+                                  overflow: TextOverflow.ellipsis,
+                                ),
+                                subtitle: Padding(
+                                  padding: const EdgeInsets.only(top: 5),
+                                  child: Text(
+                                    '${item['total_videos'] ?? 0} lessons · Approved'
+                                    '${item['approved_at'] == null ? '' : ' · ${localDateTime(item['approved_at'])}'}',
+                                    maxLines: 2,
+                                    overflow: TextOverflow.ellipsis,
+                                  ),
+                                ),
+                                trailing: const Icon(
+                                  Icons.chevron_right_rounded,
+                                ),
+                                onTap: () {
+                                  final slug = item['slug']?.toString();
+                                  if (slug == null) return;
+                                  for (final course in widget.courses) {
+                                    if (course.slug == slug) {
+                                      widget.onOpen(course);
+                                      break;
+                                    }
+                                  }
+                                },
+                              ),
                             ),
                           ),
-                          title: Text(
-                            item['title']?.toString() ?? 'Course',
-                            maxLines: 2,
-                            overflow: TextOverflow.ellipsis,
-                          ),
-                          subtitle: Padding(
-                            padding: const EdgeInsets.only(top: 5),
-                            child: Text(
-                              '${item['total_videos'] ?? 0} lessons · Approved'
-                              '${item['approved_at'] == null ? '' : ' · ${localDateTime(item['approved_at'])}'}',
-                              maxLines: 2,
-                              overflow: TextOverflow.ellipsis,
-                            ),
-                          ),
-                          trailing: const Icon(Icons.chevron_right_rounded),
-                          onTap: () {
-                            final slug = item['slug']?.toString();
-                            if (slug == null) return;
-                            for (final course in widget.courses) {
-                              if (course.slug == slug) {
-                                widget.onOpen(course);
-                                break;
-                              }
-                            }
-                          },
-                        ),
+                      ],
+                    );
+                  },
+                ),
+              if (_pending.isNotEmpty) ...[
+                const SizedBox(height: AppSpacing.md),
+                Text('Payment in review', style: theme.textTheme.titleMedium),
+                const SizedBox(height: AppSpacing.xs),
+                for (final item in _pending)
+                  Card(
+                    child: ListTile(
+                      leading: const Icon(Icons.hourglass_top_rounded),
+                      title: Text(item['title']?.toString() ?? 'Course'),
+                      subtitle: const Text(
+                        'Your payment is awaiting approval. This course is hidden from the catalogue while it is in review.',
                       ),
                     ),
-                ],
-              );
-            },
+                  ),
+              ],
+            ],
           ),
       ],
     );

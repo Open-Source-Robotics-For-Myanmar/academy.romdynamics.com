@@ -190,6 +190,7 @@ class User {
     return User(
       id: int.tryParse(idRaw?.toString() ?? '') ?? 0,
       fullName:
+          json['username']?.toString() ??
           json['fullName']?.toString() ??
           json['full_name']?.toString() ??
           'Student',
@@ -211,6 +212,7 @@ class User {
 
   Map<String, dynamic> toJson() => {
     'id': id,
+    'username': fullName,
     'fullName': fullName,
     'email': email,
     'role': role,

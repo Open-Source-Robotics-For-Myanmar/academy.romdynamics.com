@@ -192,11 +192,9 @@ class _PaymentPageState extends State<_PaymentPage> {
                                 textAlign: TextAlign.center,
                               ),
                               FilledButton(
-                                onPressed: () => Navigator.pushReplacementNamed(
-                                  context,
-                                  '/wallet',
-                                ),
-                                child: const Text('View wallet'),
+                                onPressed: () => Navigator.of(context)
+                                    .popUntil((route) => route.isFirst),
+                                child: const Text('Return to dashboard'),
                               ),
                             ],
                           ),

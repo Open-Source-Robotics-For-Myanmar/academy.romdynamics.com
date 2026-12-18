@@ -125,10 +125,15 @@ def create_access_token(db, user: dict[str, Any]) -> str:
 
 
 def public_user(row: dict[str, Any]) -> dict[str, Any]:
+    email = row.get("email", "")
+    username = (row.get("full_name") or "").strip()
+    if not username or username.casefold() == email.casefold():
+        username = email.partition("@")[0] or "Student"
     return {
         "id": row["id"],
-        "fullName": row["full_name"],
-        "email": row["email"],
+        "username": username,
+        "fullName": username,
+        "email": email,
         "role": row["role"],
         "isActive": row["is_active"],
         "createdAt": row["created_at"].isoformat() if row["created_at"] else None,

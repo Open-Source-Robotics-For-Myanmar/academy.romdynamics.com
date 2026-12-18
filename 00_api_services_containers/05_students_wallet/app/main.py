@@ -120,22 +120,38 @@ def wallet(user=Depends(student)):
 @app.get("/learning")
 def my_learning(user=Depends(student)):
     db = get_db()
-    payments = list(db["course_payments"].find(
-        {"user_id": user["id"], "status": "APPROVED"}
-    ).sort("submitted_at", -1))
+    payments = list(db["course_payments"].find({
+        "user_id": user["id"],
+        "status": {"$in": ["APPROVED", "PENDING"]},
+    }).sort("submitted_at", -1))
     items = []
-    seen = set()
+    pending = []
+    seen_approved = set()
+    seen_pending = set()
     for payment in payments:
         slug = payment.get("course_slug")
-        if not slug or slug in seen:
+        if not slug:
             continue
         pid = payment.get("id") or str(payment["_id"])
-        _ensure_credit(db, payment, pid)
-        _ensure_notification(db, payment, pid, "APPROVED")
-        seen.add(slug)
         course = db["courses"].find_one({"slug": slug}, {"data": 1})
         data = (course or {}).get("data") or {}
         outline = data.get("outline") or {}
+        title = data.get("title") or payment.get("course_title") or slug
+        if payment.get("status") == "PENDING":
+            if slug not in seen_pending and slug not in seen_approved:
+                pending.append({
+                    "slug": slug,
+                    "title": title,
+                    "submitted_at": payment.get("submitted_at"),
+                })
+                seen_pending.add(slug)
+            continue
+        if slug in seen_approved:
+            continue
+        pending = [item for item in pending if item["slug"] != slug]
+        _ensure_credit(db, payment, pid)
+        _ensure_notification(db, payment, pid, "APPROVED")
+        seen_approved.add(slug)
         approval = db["payment_approvals"].find_one({"payment_id": pid})
         items.append({
             "slug": slug,
@@ -150,7 +166,11 @@ def my_learning(user=Depends(student)):
                 else payment.get("submitted_at")
             ),
         })
-    return {"items": items}
+    return {
+        "items": items,
+        "pending": pending,
+        "owned_slugs": sorted(seen_approved | seen_pending),
+    }
 
 
 @app.get("/notifications")
