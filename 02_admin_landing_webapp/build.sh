@@ -5,8 +5,14 @@ ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 PROJECT="$ROOT/flutter_app"
 IMAGE="${ANDROID_TOOLBOX_IMAGE:-romrobotics/android_app_builder:ubuntu22.04}"
 
+if docker info >/dev/null 2>&1; then
+    DOCKER=(docker)
+else
+    DOCKER=(sudo -E docker)
+fi
+
 # Flutter SDK lives in the toolbox image; no host SDK is required.
-docker run --rm -i --network host \
+"${DOCKER[@]}" run --rm -i --network host \
     -e TOOLBOX_IN_CONTAINER=1 \
     -e TZ=UTC \
     -v "$PROJECT:/workspace" \

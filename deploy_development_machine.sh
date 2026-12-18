@@ -27,6 +27,10 @@ if [ ! -f .env ]; then
     cp .env.example .env
 fi
 
+echo "==> Building Flutter web apps"
+./01_student_landing_webapp/build.sh
+./02_admin_landing_webapp/build.sh
+
 echo "==> Building images and starting the stack"
 if "${DC[@]}" up --help 2>/dev/null | grep -q -- '--wait'; then
     "${DC[@]}" up -d --build --wait --wait-timeout 180 --remove-orphans
