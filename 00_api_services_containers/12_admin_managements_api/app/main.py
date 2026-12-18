@@ -22,6 +22,7 @@ from bson import json_util
 from fastapi import Depends, FastAPI, Header, HTTPException, Query
 from fastapi.responses import Response
 from pydantic import BaseModel, Field
+from pymongo import ReturnDocument
 
 from db import get_db, next_id, utcnow
 from seed_courses import (
@@ -120,6 +121,7 @@ def _ensure_indexes(db) -> None:
         db["course_payments"].create_index([("status", 1), ("submitted_at", -1)])
         db["wallets"].create_index("user_id")
         db["payment_approvals"].create_index("payment_id")
+        db["notifications"].create_index([("user_id", 1), ("created_at", -1)])
     except Exception:
         # Index creation is best-effort at request time; the actual operation
         # will surface a real connection problem if the database is down.
@@ -461,7 +463,7 @@ fees: []
 
 #### Subsection
 
-1. `video-filename.mp4`
+1. `Lesson name`
 '''
     return {"course_type": course_type, "markdown": markdown}
 
@@ -750,48 +752,96 @@ class ReviewRequest(BaseModel):
     decision: Literal["APPROVED", "REJECTED"]
 
 
+def ensure_payment_approval(db, payment_id: str, decision: str, admin: dict) -> None:
+    db["payment_approvals"].update_one(
+        {"payment_id": payment_id},
+        {"$setOnInsert": {
+            "payment_id": payment_id,
+            "admin_id": int(admin["id"]),
+            "telegram_user_id": None,
+            "decision": decision,
+            "reviewed_at": utcnow(),
+        }},
+        upsert=True,
+    )
+
+
+def ensure_payment_credit(db, payment: dict) -> None:
+    payment_id = str(payment.get("id") or payment.get("_id"))
+    db["wallets"].update_one(
+        {"payment_id": payment_id},
+        {"$setOnInsert": {
+            "payment_id": payment_id,
+            "user_id": payment.get("user_id"),
+            "pcd": float(payment.get("pcd") or 0),
+            "created_at": utcnow(),
+        }},
+        upsert=True,
+    )
+
+
+def ensure_payment_notification(db, payment: dict, decision: str) -> None:
+    payment_id = str(payment.get("id") or payment.get("_id"))
+    approved = decision == "APPROVED"
+    db["notifications"].update_one(
+        {"_id": f"payment:{payment_id}"},
+        {"$setOnInsert": {
+            "user_id": payment.get("user_id"),
+            "type": "PAYMENT_APPROVED" if approved else "PAYMENT_REJECTED",
+            "title": "Payment approved" if approved else "Payment not approved",
+            "message": (
+                f"Your payment for {payment.get('course_title', 'your course')} "
+                + ("was approved. It is now in My Learning."
+                   if approved else "was not approved. Please contact the academy.")
+            ),
+            "payment_id": payment_id,
+            "course_slug": payment.get("course_slug"),
+            "created_at": utcnow(),
+            "read_at": None,
+        }},
+        upsert=True,
+    )
+
+
 @app.post("/payments/{payment_id}/review")
 def review_payment(payment_id: str, payload: ReviewRequest,
                    admin=Depends(require_admin)):
-    """Decide a payment in the student database.
-
-    05_students_wallet's web endpoint ties the reviewer to a student-table
-    user ID, which collides with the separate admin account IDs. The dedicated
-    admin console records its reviewer in telegram_user_id instead (no FK),
-    so any administrator can review any payment.
-    """
+    """Review a payment and idempotently ensure its credit and notification."""
     reviewer = int(admin["id"])
     try:
         db = student_db()
         payments = db["course_payments"]
-        row = payments.find_one({"id": payment_id})
+        row = payments.find_one(
+            {"$or": [{"id": payment_id}, {"_id": payment_id}]}
+        )
         if not row or row.get("status") == "DRAFT":
             raise HTTPException(404, "Payment not found.")
         if row.get("status") != "PENDING":
             if row.get("status") == payload.decision:
-                return {"ok": True}
+                # Repair credit/notification if a previous request completed
+                # the status change but failed before its remaining writes.
+                ensure_payment_approval(db, payment_id, payload.decision, admin)
+                if payload.decision == "APPROVED":
+                    ensure_payment_credit(db, row)
+                ensure_payment_notification(db, row, payload.decision)
+                return {"ok": True, "decision": payload.decision}
             raise HTTPException(409, "Already reviewed.")
-        db["payment_approvals"].insert_one({
-            "payment_id": payment_id,
-            "admin_id": None,
-            "telegram_user_id": reviewer,
-            "decision": payload.decision,
-            "reviewed_at": utcnow(),
-        })
-        payments.update_one(
-            {"id": payment_id}, {"$set": {"status": payload.decision}}
+
+        updated = payments.find_one_and_update(
+            {"_id": row["_id"], "status": "PENDING"},
+            {"$set": {"status": payload.decision}},
+            return_document=ReturnDocument.AFTER,
         )
+        if updated is None:
+            current = payments.find_one({"_id": row["_id"]})
+            if not current or current.get("status") != payload.decision:
+                raise HTTPException(409, "Already reviewed.")
+            updated = current
+
+        ensure_payment_approval(db, payment_id, payload.decision, admin)
         if payload.decision == "APPROVED":
-            db["wallets"].update_one(
-                {"payment_id": payment_id},
-                {"$setOnInsert": {
-                    "payment_id": payment_id,
-                    "user_id": row.get("user_id"),
-                    "pcd": row.get("pcd", 0),
-                    "created_at": utcnow(),
-                }},
-                upsert=True,
-            )
+            ensure_payment_credit(db, updated)
+        ensure_payment_notification(db, updated, payload.decision)
     except HTTPException:
         raise
     except Exception:

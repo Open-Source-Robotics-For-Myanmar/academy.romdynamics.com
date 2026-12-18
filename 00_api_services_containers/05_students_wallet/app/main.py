@@ -17,6 +17,7 @@ from db import get_db, next_id, utcnow
 async def lifespan(_: FastAPI):
     db = get_db()
     db["wallets"].create_index("payment_id", unique=True)
+    db["notifications"].create_index([("user_id", 1), ("created_at", -1)])
     yield
 
 
@@ -97,6 +98,10 @@ def wallet(user=Depends(student)):
     for payment in payments:
         # LEFT JOIN equivalent: one wallet document per payment id.
         pid = payment.get("id") or str(payment["_id"])
+        if payment.get("status") == "APPROVED":
+            # Repair a previously interrupted approval before computing PCD.
+            _ensure_credit(db, payment, pid)
+            _ensure_notification(db, payment, pid, "APPROVED")
         credited = db["wallets"].find_one({"payment_id": pid})
         rows.append({
             "id": pid,
@@ -110,6 +115,81 @@ def wallet(user=Depends(student)):
         })
     return {"symbol": "PCD", "balance": sum(row["credited"] or 0 for row in rows),
             "transactions": rows}
+
+
+@app.get("/learning")
+def my_learning(user=Depends(student)):
+    db = get_db()
+    payments = list(db["course_payments"].find(
+        {"user_id": user["id"], "status": "APPROVED"}
+    ).sort("submitted_at", -1))
+    items = []
+    seen = set()
+    for payment in payments:
+        slug = payment.get("course_slug")
+        if not slug or slug in seen:
+            continue
+        pid = payment.get("id") or str(payment["_id"])
+        _ensure_credit(db, payment, pid)
+        _ensure_notification(db, payment, pid, "APPROVED")
+        seen.add(slug)
+        course = db["courses"].find_one({"slug": slug}, {"data": 1})
+        data = (course or {}).get("data") or {}
+        outline = data.get("outline") or {}
+        approval = db["payment_approvals"].find_one({"payment_id": pid})
+        items.append({
+            "slug": slug,
+            "course_id": data.get("course_id", ""),
+            "title": data.get("title") or payment.get("course_title") or slug,
+            "summary": data.get("summary", ""),
+            "category": data.get("category", ""),
+            "total_videos": outline.get("total_videos", 0),
+            "sections": outline.get("sections", []),
+            "approved_at": (
+                approval.get("reviewed_at") if approval
+                else payment.get("submitted_at")
+            ),
+        })
+    return {"items": items}
+
+
+@app.get("/notifications")
+def notifications(user=Depends(student)):
+    collection = get_db()["notifications"]
+    query = {"user_id": user["id"]}
+    items = list(collection.find(query).sort("created_at", -1).limit(30))
+    return {
+        "unread": collection.count_documents({**query, "read_at": None}),
+        "items": [
+            {
+                "id": item["_id"],
+                "type": item.get("type", ""),
+                "title": item.get("title", ""),
+                "message": item.get("message", ""),
+                "created_at": item.get("created_at"),
+                "read_at": item.get("read_at"),
+            }
+            for item in items
+        ],
+    }
+
+
+@app.post("/notifications/read-all")
+def mark_notifications_read(user=Depends(student)):
+    result = get_db()["notifications"].update_many(
+        {"user_id": user["id"], "read_at": None},
+        {"$set": {"read_at": utcnow()}},
+    )
+    return {"ok": True, "updated": result.modified_count}
+
+
+@app.post("/notifications/{notification_id}/read")
+def mark_notification_read(notification_id: str, user=Depends(student)):
+    result = get_db()["notifications"].update_one(
+        {"_id": notification_id, "user_id": user["id"], "read_at": None},
+        {"$set": {"read_at": utcnow()}},
+    )
+    return {"ok": True, "updated": result.modified_count}
 
 
 class Review(BaseModel):
@@ -138,6 +218,55 @@ def _find_payment(db, pid):
     return db["course_payments"].find_one({"_id": pid}) or db["course_payments"].find_one({"id": pid})
 
 
+def _ensure_credit(db, payment, pid):
+    db["wallets"].update_one(
+        {"payment_id": pid},
+        {"$setOnInsert": {
+        "payment_id": pid,
+        "user_id": payment["user_id"],
+            "pcd": payment.get("pcd") or 0,
+            "created_at": utcnow(),
+        }},
+        upsert=True,
+    )
+
+
+def _ensure_approval(db, pid, decision, admin_id, telegram_id):
+    db["payment_approvals"].update_one(
+        {"payment_id": pid},
+        {"$setOnInsert": {
+            "payment_id": pid,
+            "admin_id": admin_id,
+            "telegram_user_id": telegram_id,
+            "decision": decision,
+            "reviewed_at": utcnow(),
+        }},
+        upsert=True,
+    )
+
+
+def _ensure_notification(db, payment, pid, decision):
+    approved = decision == "APPROVED"
+    db["notifications"].update_one(
+        {"_id": f"payment:{pid}"},
+        {"$setOnInsert": {
+            "user_id": payment["user_id"],
+            "type": "PAYMENT_APPROVED" if approved else "PAYMENT_REJECTED",
+            "title": "Payment approved" if approved else "Payment not approved",
+            "message": (
+                f"Your payment for {payment.get('course_title', 'your course')} "
+                + ("was approved. It is now in My Learning."
+                   if approved else "was not approved. Please contact the academy.")
+            ),
+            "payment_id": pid,
+            "course_slug": payment.get("course_slug"),
+            "created_at": utcnow(),
+            "read_at": None,
+        }},
+        upsert=True,
+    )
+
+
 def decide(payment_id, decision, admin_id, telegram_id):
     db = get_db()
     pid = str(payment_id)
@@ -148,6 +277,10 @@ def decide(payment_id, decision, admin_id, telegram_id):
         raise HTTPException(403, "You cannot review your own payment.")
     if payment["status"] != "PENDING":
         if payment["status"] == decision:
+            _ensure_approval(db, pid, decision, admin_id, telegram_id)
+            if decision == "APPROVED":
+                _ensure_credit(db, payment, pid)
+            _ensure_notification(db, payment, pid, decision)
             return {"status": payment["status"]}
         raise HTTPException(409, "Already reviewed.")
 
@@ -164,24 +297,10 @@ def decide(payment_id, decision, admin_id, telegram_id):
             return {"status": decision}
         raise HTTPException(409, "Already reviewed.")
 
-    db["payment_approvals"].insert_one({
-        "payment_id": pid,
-        "admin_id": admin_id,
-        "telegram_user_id": telegram_id,
-        "decision": decision,
-        "reviewed_at": utcnow(),
-    })
+    _ensure_approval(db, pid, decision, admin_id, telegram_id)
     if decision == "APPROVED":
-        db["wallets"].update_one(
-            {"payment_id": pid},
-            {"$setOnInsert": {
-                "payment_id": pid,
-                "user_id": payment["user_id"],
-                "pcd": payment.get("pcd") or 0,
-                "created_at": utcnow(),
-            }},
-            upsert=True,
-        )
+        _ensure_credit(db, updated, pid)
+    _ensure_notification(db, updated, pid, decision)
     notify("PAYMENT_" + decision,
            f"Payment {payment_id} · {decision} by admin #{admin_id or telegram_id}")
     return {"status": decision}

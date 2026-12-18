@@ -9,11 +9,7 @@ class DashboardPage extends StatefulWidget {
   final AdminApiService api;
   final ValueChanged<int> onNavigate;
 
-  const DashboardPage({
-    super.key,
-    required this.api,
-    required this.onNavigate,
-  });
+  const DashboardPage({super.key, required this.api, required this.onNavigate});
 
   @override
   State<DashboardPage> createState() => _DashboardPageState();
@@ -92,11 +88,25 @@ class _DashboardPageState extends State<DashboardPage> {
     final metrics = <_Metric>[
       _Metric('Accounts', _summary.users, Icons.people_outline, 1),
       _Metric('Active', _summary.activeUsers, Icons.verified_user_outlined, 1),
-      _Metric('Signed in now', _summary.activeSessions, Icons.sensors_outlined, 1),
+      _Metric(
+        'Signed in now',
+        _summary.activeSessions,
+        Icons.sensors_outlined,
+        1,
+      ),
       _Metric('Locked', _summary.lockedUsers, Icons.lock_outline, 1),
-      _Metric('Pending payments', _summary.pendingPayments,
-          Icons.pending_actions_outlined, 2),
-      _Metric('Approved', _summary.approvedPayments, Icons.check_circle_outline, 2),
+      _Metric(
+        'Pending payments',
+        _summary.pendingPayments,
+        Icons.pending_actions_outlined,
+        2,
+      ),
+      _Metric(
+        'Approved',
+        _summary.approvedPayments,
+        Icons.check_circle_outline,
+        2,
+      ),
     ];
 
     final rate = _rate;
@@ -116,10 +126,13 @@ class _DashboardPageState extends State<DashboardPage> {
               children: <Widget>[
                 for (final metric in metrics)
                   SizedBox(
-                    width: cardWidth.clamp(180.0, 360.0),
-                    child: _MetricCard(metric: metric, onTap: () {
-                      widget.onNavigate(metric.section);
-                    }),
+                    width: cardWidth.clamp(0.0, 360.0),
+                    child: _MetricCard(
+                      metric: metric,
+                      onTap: () {
+                        widget.onNavigate(metric.section);
+                      },
+                    ),
                   ),
               ],
             ),
@@ -129,13 +142,15 @@ class _DashboardPageState extends State<DashboardPage> {
               runSpacing: AdminSpace.md,
               children: <Widget>[
                 SizedBox(
-                  width: cardWidth.clamp(240.0, 480.0),
+                  width: cardWidth.clamp(0.0, 480.0),
                   child: AdminCard(
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: <Widget>[
-                        Text('Premium Credit Dingar',
-                            style: Theme.of(context).textTheme.titleMedium),
+                        Text(
+                          'Premium Credit Dingar',
+                          style: Theme.of(context).textTheme.titleMedium,
+                        ),
                         const SizedBox(height: AdminSpace.sm),
                         Text(
                           rate == null
@@ -154,13 +169,15 @@ class _DashboardPageState extends State<DashboardPage> {
                   ),
                 ),
                 SizedBox(
-                  width: cardWidth.clamp(240.0, 480.0),
+                  width: cardWidth.clamp(0.0, 480.0),
                   child: AdminCard(
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: <Widget>[
-                        Text('Phase 7 status',
-                            style: Theme.of(context).textTheme.titleMedium),
+                        Text(
+                          'Phase 7 status',
+                          style: Theme.of(context).textTheme.titleMedium,
+                        ),
                         const SizedBox(height: AdminSpace.sm),
                         const Text(
                           'Admin authentication, management API and the private '
@@ -209,10 +226,14 @@ class _MetricCard extends StatelessWidget {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: <Widget>[
-                  Text(metric.label,
-                      style: Theme.of(context).textTheme.bodyMedium),
-                  Text('${metric.value}',
-                      style: Theme.of(context).textTheme.headlineSmall),
+                  Text(
+                    metric.label,
+                    style: Theme.of(context).textTheme.bodyMedium,
+                  ),
+                  Text(
+                    '${metric.value}',
+                    style: Theme.of(context).textTheme.headlineSmall,
+                  ),
                 ],
               ),
             ),

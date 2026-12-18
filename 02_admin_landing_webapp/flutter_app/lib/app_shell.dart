@@ -92,7 +92,27 @@ class _AdminShellState extends State<AdminShell> {
                   ),
                 ),
               if (persistent) const VerticalDivider(width: 1),
-              Expanded(child: _page()),
+              Expanded(
+                child: AnimatedSwitcher(
+                  duration: const Duration(milliseconds: 220),
+                  switchInCurve: Curves.easeOutCubic,
+                  switchOutCurve: Curves.easeInCubic,
+                  transitionBuilder: (child, animation) => FadeTransition(
+                    opacity: animation,
+                    child: SlideTransition(
+                      position: Tween<Offset>(
+                        begin: const Offset(0.015, 0),
+                        end: Offset.zero,
+                      ).animate(animation),
+                      child: child,
+                    ),
+                  ),
+                  child: KeyedSubtree(
+                    key: ValueKey<int>(_selected),
+                    child: _page(),
+                  ),
+                ),
+              ),
             ],
           ),
         );

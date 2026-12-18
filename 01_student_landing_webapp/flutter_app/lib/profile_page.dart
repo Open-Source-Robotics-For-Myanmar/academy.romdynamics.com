@@ -7,6 +7,7 @@ import 'auth_controller.dart';
 import 'design_system.dart';
 import 'models.dart';
 import 'profile_icons.dart';
+import 'time_format.dart';
 import 'widgets.dart';
 
 class ProfilePage extends StatefulWidget {
@@ -26,6 +27,7 @@ class _ProfilePageState extends State<ProfilePage> {
   final _newPassword = TextEditingController();
 
   String? _icon;
+  String _visibility = 'PRIVATE';
   List<ProfileChange> _changes = const <ProfileChange>[];
   bool _busy = true;
   String? _error;
@@ -72,6 +74,7 @@ class _ProfilePageState extends State<ProfilePage> {
       _career.text = user.educationOrCareer ?? '';
       setState(() {
         _icon = user.icon;
+        _visibility = user.visibility;
         _changes = changes;
         _busy = false;
       });
@@ -115,7 +118,8 @@ class _ProfilePageState extends State<ProfilePage> {
           ),
           FilledButton(
             onPressed: () {
-              if (controller.text.isNotEmpty) Navigator.of(context).pop(controller.text);
+              if (controller.text.isNotEmpty)
+                Navigator.of(context).pop(controller.text);
             },
             child: const Text('Save changes'),
           ),
@@ -134,16 +138,22 @@ class _ProfilePageState extends State<ProfilePage> {
 
     final user = auth.user;
     final body = <String, dynamic>{};
-    if (_fullName.text.trim() != user?.fullName) body['full_name'] = _fullName.text.trim();
+    if (_fullName.text.trim() != user?.fullName)
+      body['full_name'] = _fullName.text.trim();
     if (_email.text.trim().toLowerCase() != user?.email.toLowerCase()) {
       body['email'] = _email.text.trim();
     }
-    if (_phone.text.trim() != (user?.phoneNumber ?? '')) body['phone_number'] = _phone.text.trim();
-    if (_country.text.trim() != (user?.country ?? '')) body['country'] = _country.text.trim();
+    if (_phone.text.trim() != (user?.phoneNumber ?? ''))
+      body['phone_number'] = _phone.text.trim();
+    if (_country.text.trim() != (user?.country ?? ''))
+      body['country'] = _country.text.trim();
     if (_career.text.trim() != (user?.educationOrCareer ?? '')) {
       body['education_or_career'] = _career.text.trim();
     }
     if (_icon != user?.icon) body['icon'] = _icon;
+    if (_visibility != user?.visibility) {
+      body['visibility'] = _visibility;
+    }
     if (_newPassword.text.isNotEmpty) body['new_password'] = _newPassword.text;
 
     if (body.isEmpty) {
@@ -177,6 +187,77 @@ class _ProfilePageState extends State<ProfilePage> {
         ..showSnackBar(SnackBar(content: Text(e.message)));
     } finally {
       if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  Future<void> _closeAccount() async {
+    final auth = AuthScope.of(context);
+    final token = auth.accessToken;
+    if (token == null || token.isEmpty) return;
+
+    final controller = TextEditingController();
+    final password = await showDialog<String>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Lock your account?'),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            const Text(
+              'Your account will be locked and signed out. Course purchases, '
+              'wallet balance, and history will be retained. Contact the academy '
+              'if you need access restored.',
+            ),
+            const SizedBox(height: AppSpacing.md),
+            TextField(
+              controller: controller,
+              obscureText: true,
+              autofocus: true,
+              decoration: const InputDecoration(
+                labelText: 'Current password',
+                border: OutlineInputBorder(),
+              ),
+            ),
+          ],
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(
+            style: FilledButton.styleFrom(
+              backgroundColor: Theme.of(context).colorScheme.error,
+              foregroundColor: Theme.of(context).colorScheme.onError,
+            ),
+            onPressed: () {
+              if (controller.text.isNotEmpty) {
+                Navigator.pop(context, controller.text);
+              }
+            },
+            child: const Text('Lock account'),
+          ),
+        ],
+      ),
+    );
+    controller.dispose();
+    if (password == null || !mounted) return;
+
+    setState(() => _busy = true);
+    try {
+      await PortalApi(token).closeAccount(password);
+      if (!mounted) return;
+      await auth.signOut();
+      if (!mounted) return;
+      Navigator.of(context)
+          .pushNamedAndRemoveUntil('/sign-in', (route) => false);
+    } on ApiException catch (error) {
+      if (!mounted) return;
+      setState(() => _busy = false);
+      ScaffoldMessenger.of(context)
+        ..hideCurrentSnackBar()
+        ..showSnackBar(SnackBar(content: Text(error.message)));
     }
   }
 
@@ -228,8 +309,9 @@ class _ProfilePageState extends State<ProfilePage> {
                                   Expanded(
                                     child: Text(
                                       'Choose your icon',
-                                      style:
-                                          Theme.of(context).textTheme.titleMedium,
+                                      style: Theme.of(context)
+                                          .textTheme
+                                          .titleMedium,
                                     ),
                                   ),
                                 ],
@@ -260,7 +342,8 @@ class _ProfilePageState extends State<ProfilePage> {
                                         labelText: 'Username / full name',
                                         border: OutlineInputBorder(),
                                       ),
-                                      validator: (value) => (value == null ||
+                                      validator: (value) =>
+                                          (value == null ||
                                               value.trim().length < 2)
                                           ? 'Name must have at least two characters.'
                                           : null,
@@ -272,7 +355,8 @@ class _ProfilePageState extends State<ProfilePage> {
                                         labelText: 'Email',
                                         border: OutlineInputBorder(),
                                       ),
-                                      validator: (value) => (value == null ||
+                                      validator: (value) =>
+                                          (value == null ||
                                               !value.contains('@'))
                                           ? 'Enter a valid email address.'
                                           : null,
@@ -310,11 +394,66 @@ class _ProfilePageState extends State<ProfilePage> {
                                         border: OutlineInputBorder(),
                                       ),
                                       validator: (value) {
-                                        if (value != null && value.isNotEmpty && value.length < 8) {
+                                        if (value != null &&
+                                            value.isNotEmpty &&
+                                            value.length < 8) {
                                           return 'Use at least 8 characters.';
                                         }
                                         return null;
                                       },
+                                    ),
+                                    const SizedBox(height: AppSpacing.lg),
+                                    Align(
+                                      alignment: Alignment.centerLeft,
+                                      child: Text(
+                                        'Profile visibility',
+                                        style: Theme.of(context)
+                                            .textTheme
+                                            .titleSmall,
+                                      ),
+                                    ),
+                                    const SizedBox(height: AppSpacing.xs),
+                                    Align(
+                                      alignment: Alignment.centerLeft,
+                                      child: Wrap(
+                                        spacing: AppSpacing.sm,
+                                        children: [
+                                          ChoiceChip(
+                                            label: const Text('Private'),
+                                            avatar: const Icon(
+                                              Icons.lock_outline,
+                                              size: 18,
+                                            ),
+                                            selected: _visibility == 'PRIVATE',
+                                            onSelected: (_) => setState(
+                                              () => _visibility = 'PRIVATE',
+                                            ),
+                                          ),
+                                          ChoiceChip(
+                                            label: const Text('Public'),
+                                            avatar: const Icon(
+                                              Icons.public_outlined,
+                                              size: 18,
+                                            ),
+                                            selected: _visibility == 'PUBLIC',
+                                            onSelected: (_) => setState(
+                                              () => _visibility = 'PUBLIC',
+                                            ),
+                                          ),
+                                        ],
+                                      ),
+                                    ),
+                                    const SizedBox(height: AppSpacing.xs),
+                                    Align(
+                                      alignment: Alignment.centerLeft,
+                                      child: Text(
+                                        _visibility == 'PUBLIC'
+                                            ? 'Your name, country and profile icon may appear in the student directory.'
+                                            : 'Only you and administrators can view your profile.',
+                                        style: Theme.of(context)
+                                            .textTheme
+                                            .bodySmall,
+                                      ),
                                     ),
                                   ],
                                 ),
@@ -335,9 +474,41 @@ class _ProfilePageState extends State<ProfilePage> {
                           padding: const EdgeInsets.all(AppSpacing.md),
                           child: Column(
                             crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                'Close account',
+                                style: Theme.of(context).textTheme.titleMedium,
+                              ),
+                              const SizedBox(height: AppSpacing.xs),
+                              const Text(
+                                'Close account means locking it. Your payment and learning history will be kept.',
+                              ),
+                              const SizedBox(height: AppSpacing.sm),
+                              OutlinedButton.icon(
+                                onPressed: _busy ? null : _closeAccount,
+                                icon: const Icon(Icons.lock_outline),
+                                label: const Text('Lock account and sign out'),
+                                style: OutlinedButton.styleFrom(
+                                  foregroundColor: Theme.of(context)
+                                      .colorScheme
+                                      .error,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                      const SizedBox(height: AppSpacing.lg),
+                      Card(
+                        child: Padding(
+                          padding: const EdgeInsets.all(AppSpacing.md),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
                             children: <Widget>[
-                              Text('Recent changes',
-                                  style: Theme.of(context).textTheme.titleMedium),
+                              Text(
+                                'Recent changes',
+                                style: Theme.of(context).textTheme.titleMedium,
+                              ),
                               const SizedBox(height: AppSpacing.sm),
                               if (_changes.isEmpty)
                                 const Text('No profile changes recorded yet.')
@@ -350,10 +521,10 @@ class _ProfilePageState extends State<ProfilePage> {
                                       '${change.oldValue ?? '—'} → ${change.newValue ?? '—'} · ${change.changedBy}',
                                     ),
                                     trailing: Text(
-                                      change.changedAt.length >= 16
-                                          ? change.changedAt.substring(0, 16)
-                                          : change.changedAt,
-                                      style: Theme.of(context).textTheme.bodySmall,
+                                      localDateTime(change.changedAt),
+                                      style: Theme.of(context)
+                                          .textTheme
+                                          .bodySmall,
                                     ),
                                   ),
                             ],

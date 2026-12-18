@@ -282,13 +282,20 @@ extension ProfileApi on PortalApi {
     if (items is! List) return const <ProfileChange>[];
     return items
         .whereType<Map>()
-        .map((item) =>
-            ProfileChange.fromJson(Map<String, dynamic>.from(item)))
+        .map((item) => ProfileChange.fromJson(Map<String, dynamic>.from(item)))
         .toList();
   }
 
   Future<User> updateProfile(Map<String, dynamic> body) async {
     final data = await request('/auth/profile', method: 'PUT', body: body);
     return User.fromJson(data);
+  }
+
+  Future<void> closeAccount(String password) async {
+    await request(
+      '/auth/account',
+      method: 'DELETE',
+      body: <String, dynamic>{'password': password},
+    );
   }
 }

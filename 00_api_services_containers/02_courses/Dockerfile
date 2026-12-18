@@ -4,6 +4,7 @@ WORKDIR /app
 RUN python -m venv /app/.venv && useradd --uid 10001 --create-home app
 COPY requirements.txt .
 RUN pip install --no-cache-dir -r requirements.txt
+ENV TZ=UTC
 COPY app ./app
 USER app
 EXPOSE 8000

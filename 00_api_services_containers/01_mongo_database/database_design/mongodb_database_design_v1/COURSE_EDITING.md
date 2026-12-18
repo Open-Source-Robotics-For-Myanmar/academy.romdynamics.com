@@ -34,8 +34,8 @@ fees:
 
 #### Localization
 
-1. `01 Introduction.mp4`
-2. `02 Localization.mp4`
+1. `01 Introduction`
+2. `02 Localization`
 ```
 
 Required fields are `course_id`, `slug`, and `title`. `course_id` must be a

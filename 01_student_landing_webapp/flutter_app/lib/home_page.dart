@@ -9,6 +9,7 @@ import 'course_detail_page.dart';
 import 'course_art.dart';
 import 'design_system.dart';
 import 'models.dart';
+import 'my_learning_section.dart';
 import 'widgets.dart';
 
 class HomePage extends StatefulWidget {
@@ -198,6 +199,7 @@ class _HomePageState extends State<HomePage> {
   }
 
   Widget _pageContent() {
+    final auth = AuthScope.of(context);
     return NotificationListener<ScrollEndNotification>(
       onNotification: _onScrollEnd,
       child: SingleChildScrollView(
@@ -220,6 +222,13 @@ class _HomePageState extends State<HomePage> {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
+                      if (auth.isAuthenticated && auth.accessToken != null)
+                        Align(
+                          alignment: Alignment.centerRight,
+                          child: StudentNotificationsButton(
+                            token: auth.accessToken!,
+                          ),
+                        ),
                       KeyedSubtree(
                         key: _anchors[_Destination.dashboard],
                         child: Padding(
@@ -234,6 +243,22 @@ class _HomePageState extends State<HomePage> {
                         ),
                       ),
                       gap,
+                      if (auth.isAuthenticated && auth.accessToken != null) ...[
+                        KeyedSubtree(
+                          key: _anchors[_Destination.myLearning],
+                          child: MyLearningSection(
+                            token: auth.accessToken!,
+                            courses: _courses,
+                            onOpen: (course) => Navigator.of(context).push(
+                              MaterialPageRoute<void>(
+                                builder: (_) =>
+                                    CourseDetailPage(course: course),
+                              ),
+                            ),
+                          ),
+                        ),
+                        gap,
+                      ],
                       KeyedSubtree(
                         key: _anchors[_Destination.courses],
                         child: _coursesSection(),
@@ -1155,6 +1180,7 @@ class _Fact extends StatelessWidget {
 
 enum _Destination {
   dashboard('Dashboard', Icons.dashboard_outlined),
+  myLearning('My Learning', Icons.school_outlined),
   courses('Courses', Icons.menu_book_outlined),
   learning('Learning path', Icons.route_outlined),
   wallet('Wallet', Icons.account_balance_wallet_outlined),
@@ -1180,6 +1206,9 @@ class _StudentMenu extends StatelessWidget {
   Widget build(BuildContext context) {
     final auth = AuthScope.of(context);
     final user = auth.user;
+    final destinations = _Destination.values.where(
+      (item) => item != _Destination.myLearning || user != null,
+    );
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
     void close() {
@@ -1238,7 +1267,7 @@ class _StudentMenu extends StatelessWidget {
                             ),
                           ),
                         ),
-                        for (final item in _Destination.values)
+                        for (final item in destinations)
                           Padding(
                             padding: const EdgeInsets.symmetric(vertical: 2),
                             child: ListTile(

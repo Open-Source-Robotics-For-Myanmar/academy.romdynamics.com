@@ -1,9 +1,8 @@
 """MongoDB-backed password authentication, revocable sessions and audit trail."""
 from uuid import uuid4, UUID
 import logging
-import math
 import os
-from datetime import datetime, timedelta, timezone
+from datetime import timedelta, timezone
 from typing import Any, Literal
 
 import bcrypt
@@ -14,6 +13,7 @@ from pymongo.errors import DuplicateKeyError
 from pydantic import BaseModel, Field, field_validator
 
 from db import get_db, next_id, utcnow
+from login_lockout import clear_failures, record_failure, remaining_seconds
 
 logger = logging.getLogger("auth")
 logging.basicConfig(level=logging.INFO)
@@ -31,6 +31,7 @@ AUTH_SESSIONS = "auth_sessions"
 LOGIN_HISTORY = "login_history"
 PASSWORD_HELP_REQUESTS = "password_help_requests"
 PROFILE_CHANGES = "profile_changes"
+LOGIN_LOCKOUTS = "login_lockouts"
 # Kept for modules that imported the old session constant name.
 SESSIONS = AUTH_SESSIONS
 
@@ -135,6 +136,7 @@ def public_user(row: dict[str, Any]) -> dict[str, Any]:
         "country": row.get("country"),
         "educationOrCareer": row.get("education_or_career"),
         "icon": row.get("icon"),
+        "visibility": row.get("visibility", "PRIVATE"),
     }
 
 
@@ -182,42 +184,28 @@ def notify_telegram(event: str, user: dict[str, Any], message: str) -> None:
         logger.warning("Telegram notification could not be sent", exc_info=True)
 
 
-def recent_failed_signins(db, email: str) -> list[dict[str, Any]]:
-    cutoff = utcnow() - timedelta(minutes=15)
-    return list(db[LOGIN_HISTORY].find(
-        {
-            "email": email,
-            "event": {"$in": ["SIGNIN_FAILED", "PASSWORD_RESET_FAILED", "SIGNUP_FAILED"]},
-            "success": False,
-            "created_at": {"$gt": cutoff},
-        },
-        {"created_at": 1},
-    ).sort("created_at", -1))
+def login_lockout_key(scope: str, email: str) -> str:
+    return f"{scope}:{email.strip().lower()}"
 
 
-def last_successful_signin(db, email: str) -> datetime | None:
-    row = db[LOGIN_HISTORY].find_one(
-        {
-            "email": email,
-            "event": {"$in": ["SIGNIN", "PASSWORD_RESET", "SIGNUP"]},
-            "success": True,
-        },
-        sort=[("created_at", -1)],
-    )
-    return row["created_at"] if row else None
+def check_login_lockout(db, email: str, scope: str) -> None:
+    wait = remaining_seconds(db[LOGIN_LOCKOUTS], login_lockout_key(scope, email))
+    if wait:
+        raise HTTPException(
+            429,
+            f"Too many attempts. Retry in {wait} seconds.",
+            headers={"Retry-After": str(wait)},
+        )
 
 
-def retry_after_for_failures(failure_count: int) -> int:
-    # 5th failure: 30s; 6th: 60s; 7th: 120s ... capped at 15 minutes.
-    return min(900, 30 * (2 ** max(0, failure_count - 5)))
-
-
-def signin_retry_after(failures, now):
-    """Return remaining cooldown seconds; blocked attempts do not extend it."""
-    if len(failures) < 5:
-        return 0
-    elapsed = (now - failures[0]["created_at"]).total_seconds()
-    return max(0, math.ceil(retry_after_for_failures(len(failures)) - elapsed))
+def register_bad_password(db, email: str, scope: str) -> None:
+    wait = record_failure(db[LOGIN_LOCKOUTS], login_lockout_key(scope, email))
+    if wait:
+        raise HTTPException(
+            429,
+            f"Too many attempts. Retry in {wait} seconds.",
+            headers={"Retry-After": str(wait)},
+        )
 
 
 @app.get("/health")
@@ -228,17 +216,6 @@ def health():
     except Exception:
         logger.warning("Auth health check failed", exc_info=True)
         raise HTTPException(status_code=503, detail="Database unavailable.")
-
-
-def check_limit(db, email):
-    failures = recent_failed_signins(db, email)
-    last = last_successful_signin(db, email)
-    if last:
-        failures = [row for row in failures if row["created_at"] > last]
-    wait = signin_retry_after(failures, utcnow())
-    if wait:
-        raise HTTPException(429, f"Too many attempts. Retry in {wait} seconds.",
-                            headers={"Retry-After": str(wait)})
 
 
 def audit(db, request, row, email, event, reason=None):
@@ -257,7 +234,6 @@ def issue(db, request, row, event):
 @app.post("/signup", status_code=201)
 def signup(payload: SignupRequest, request: Request):
     db = get_db()
-    check_limit(db, payload.email)
     if payload.email == ADMIN_EMAIL:
         audit(db, request, None, payload.email, "SIGNUP_FAILED", "RESERVED_EMAIL")
         raise HTTPException(409, "This address is reserved for the administrator.")
@@ -275,6 +251,7 @@ def signup(payload: SignupRequest, request: Request):
         "role": "STUDENT",
         "is_active": True,
         "icon": None,
+        "visibility": "PRIVATE",
         "created_at": now,
         "updated_at": now,
     }
@@ -287,16 +264,19 @@ def signup(payload: SignupRequest, request: Request):
 
 
 def verify(db, request, payload, event):
-    check_limit(db, payload.email)
+    scope = "signin" if event == "SIGNIN" else "password-reset"
+    check_login_lockout(db, payload.email, scope)
     row = db[USERS].find_one({"email": payload.email})
     if not row or not row.get("password_hash") or not bcrypt.checkpw(
         payload.password.encode(), row["password_hash"].encode()
     ):
         audit(db, request, row, payload.email, event + "_FAILED", "INVALID_CREDENTIALS")
+        register_bad_password(db, payload.email, scope)
         raise HTTPException(401, "Invalid email or password.")
     if not row["is_active"]:
         audit(db, request, row, payload.email, event + "_FAILED", "INACTIVE_ACCOUNT")
         raise HTTPException(403, "This account is inactive.")
+    clear_failures(db[LOGIN_LOCKOUTS], login_lockout_key(scope, payload.email))
     return row
 
 
@@ -319,6 +299,7 @@ class ResetRequest(SigninRequest):
 def reset_password(payload: ResetRequest, request: Request):
     db = get_db()
     row = verify(db, request, payload, "PASSWORD_RESET")
+    clear_failures(db[LOGIN_LOCKOUTS], login_lockout_key("signin", payload.email))
     if payload.password == payload.new_password:
         raise HTTPException(422, "Choose a different password.")
     hashed = bcrypt.hashpw(payload.new_password.encode(), bcrypt.gensalt()).decode()
@@ -416,6 +397,7 @@ class ProfileUpdate(BaseModel):
     country: str | None = Field(default=None, max_length=100)
     education_or_career: str | None = Field(default=None, max_length=200)
     icon: str | None = Field(default=None, pattern=r"^[a-z0-9_]{1,60}$")
+    visibility: Literal["PUBLIC", "PRIVATE"] | None = None
     new_password: str | None = Field(default=None, min_length=8, max_length=72)
 
     @field_validator("full_name", "country", "education_or_career", "phone_number")
@@ -441,6 +423,7 @@ PROFILE_FIELDS = {
     "country": "country",
     "education_or_career": "education_or_career",
     "icon": "icon",
+    "visibility": "visibility",
 }
 
 
@@ -464,6 +447,30 @@ def profile_changes(row=Depends(session)):
                 "changedAt": item["changed_at"].isoformat(),
             }
             for item in rows
+        ]
+    }
+
+
+@app.get("/directory")
+def public_student_directory(row=Depends(session)):
+    """List only students who opted into public profile visibility."""
+    users = get_db()[USERS].find(
+        {
+            "is_active": True,
+            "visibility": "PUBLIC",
+            "id": {"$ne": row["id"]},
+        },
+        {"id": 1, "full_name": 1, "country": 1, "icon": 1},
+    ).sort("full_name", 1).limit(100)
+    return {
+        "items": [
+            {
+                "id": user["id"],
+                "fullName": user.get("full_name", ""),
+                "country": user.get("country"),
+                "icon": user.get("icon"),
+            }
+            for user in users
         ]
     }
 
@@ -537,6 +544,62 @@ def update_profile(payload: ProfileUpdate, request: Request, row=Depends(session
     notify_telegram("PROFILE_UPDATED", {"email": updated["email"]},
                     f"Profile updated · student #{row['id']} · {', '.join(wanted) or 'password'}")
     return public_user(updated)
+
+
+class CloseAccountRequest(BaseModel):
+    password: str = Field(min_length=1, max_length=72)
+
+
+@app.delete("/account")
+def close_account(
+    payload: CloseAccountRequest,
+    request: Request,
+    row=Depends(session),
+):
+    """Lock a student's account and revoke sessions while retaining history."""
+    if not bcrypt.checkpw(payload.password.encode(), row["password_hash"].encode()):
+        raise HTTPException(401, "Current password is incorrect.")
+
+    db = get_db()
+    now = utcnow()
+    db[USERS].update_one(
+        {"id": row["id"], "is_active": True},
+        {"$set": {
+            "is_active": False,
+            "visibility": "PRIVATE",
+            "closed_at": now,
+            "updated_at": now,
+        }},
+    )
+    db[AUTH_SESSIONS].update_many(
+        {"user_id": row["id"], "revoked_at": None},
+        {"$set": {"revoked_at": now}},
+    )
+    db[PROFILE_CHANGES].insert_one({
+        "id": next_id(db, PROFILE_CHANGES),
+        "user_id": row["id"],
+        "field": "account_status",
+        "old_value": "ACTIVE",
+        "new_value": "LOCKED",
+        "changed_by": "STUDENT",
+        "ip_address": request.client.host if request.client else None,
+        "user_agent": (request.headers.get("user-agent") or "")[:500] or None,
+        "changed_at": now,
+    })
+    record_login(
+        db,
+        user_id=row["id"],
+        email=row["email"],
+        event="ACCOUNT_CLOSED",
+        success=True,
+        request=request,
+    )
+    notify_telegram(
+        "ACCOUNT_CLOSED",
+        {"email": row["email"]},
+        f"Student account locked · #{row['id']}",
+    )
+    return {"ok": True, "account_status": "LOCKED"}
 
 
 def provision_admin(email: str, password: str) -> dict[str, Any]:

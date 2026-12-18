@@ -10,6 +10,6 @@ fees: []
 ---
 
 
-1. `1 Moveit2_tutorial_package_installation.mp4`
+1. `1 Moveit2_tutorial_package_installation`
 
 ---

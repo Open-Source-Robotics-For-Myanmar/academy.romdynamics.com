@@ -8,6 +8,7 @@ IMAGE="${ANDROID_TOOLBOX_IMAGE:-romrobotics/android_app_builder:ubuntu22.04}"
 # Flutter SDK lives in the toolbox image; no host SDK is required.
 docker run --rm -i --network host \
     -e TOOLBOX_IN_CONTAINER=1 \
+    -e TZ=UTC \
     -v "$PROJECT:/workspace" \
     -v toolbox-pub:/home/mr_robot/.pub-cache \
     "$IMAGE" bash -lc '

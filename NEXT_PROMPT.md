@@ -4,9 +4,60 @@ Container အားလုံး Universal Timezone ဖြစ်ရပါမယ�
 
 ငါတို့ဘက်မှာတော့ Myanmar Time ဖြစ်ရပါမယ်။
 
+admin, student site နှစ်ခုစလုံး 
 
 Password ၃ ခါမှားရိုက်ရင် Login Timeout ဖြစ်ပါမယ်။ 
 
 နောက်တစ်ခါထပ်မှားရင် Exponantial Timeout ဖြစ်ပါမယ်။ 
 
 မှားတာကြာလာတာနဲ့ iphone လိုပဲ ရက်၊လနဲ့ချီပြီးစောင့်ရပါမယ်။ 
+
+
+
+
+-----------
+
+
+Admin ဘက်က payment ကို approve လုပ်လိုက်ပေမယ့် student ဘက်မှာ approve မဖြစ်ဘူး။
+dingar coin လည်းမတက်လာဘူး။ 
+
+course ကိုဝယ်ထားပြီးကြောင်း dashboard မှာ My Learning အနေနဲ့ သူဝယ်ထားတဲ့ course ကိုပြပေးရမှာဖြစ်ပါတယ်။ 
+
+Notification icon နဲ့လည်း payment approve လုပ်ထားကြောင်း Popup noti လေးပြပေးသင့်တယ်။ 
+
+
+course တွေရဲ့ video name တွေမှာ .mp4 တွေ .mkv တွေ အားလုံးကိုဖြုတ်ပေးပါ။ video name က lesson name တွေပဲဖြစ်လို့ပါ။ 
+
+admin panel က ဒါတွေလိုအပ်ပါတယ်။
+
+Responsive UI and animation 
+
+Google GCP UI တွေမှာအသုံးပြုတဲ့ material UI. လိုမျိုး တွေက ကျစ်လစ်ပြီး ဘယ် device မဆို resolution, aspects ratio ကောင်းကာင်းးနဲ့ responsive ဖြစ်တယ်။ အာ့လို UI components တွေက ဘယ်လိုရေးထားလဲ ငါ့အခု webapp ကို flutter နဲ့ရေးနေပါတယ်၊ ဒါပေမယ့ UI က size fix ဖြစ်နေပါတယ်။
+
+အဲဒီလို UI တွေမှာ အဓိက နည်းပညာ ၄ ခု ပါဝင်ပါတယ်။
+
+မင်း Flutter နဲ့ရေးနေတဲ့ Web App မှာ UI size တွေ Fixed ဖြစ်နေတယ်ဆိုရင် ပြဿနာက Flutter မဟုတ်ပါဘူး။ UI တည်ဆောက်တဲ့ Architecture နဲ့ Layout Strategy မှာ ပြဿနာရှိနေတာ ဖြစ်နိုင်ပါတယ်။
+Design System    Color, Typography, Spacing, Radius စံသတ်မှတ်ချက်
+Responsive Layout     Screen Width အလိုက် Layout ပြောင်းခြင်း
+Adaptive Components     Device အလိုက် Component ပြောင်းခြင်း
+Constraint-based Layout     Component ရဲ့ အရွယ်အစားကို Parent Space အပေါ် မူတည်စေခြင်း
+
+Flutter ရဲ့ Official Documentation မှာလည်း Responsive နဲ့ Adaptive Design အတွက် ဒီနည်းလမ်းတွေကို အဓိကအကြံပြုထားပါတယ်
+
+LayoutBuilder               Parent ရဲ့ available width / height ကိုတိုင်းတာပြီး Layout ပြောင်းပေးတယ်။
+MediaQuery                   App window ရဲ့ လက်ရှိ dimensions ကို သိနိုင်တယ်။
+Expanded / Flexible          ကျန်ရှိနေတဲ့ space ကို အချိုးကျ ခွဲဝေပေးတယ်။
+GridView / Wrap             Screen အကျယ်အလိုက် Column အရေအတွက်နဲ့ Component နေရာချထားမှု ပြောင်းပေးတယ်။ စလုပ်ပါ။
+
+
+
+student user က သူ့ရဲ့ profile  ကို manage လုပ်နိုင်မယ်။ delete account လုပ်နိုင်ရမယ်။ account ကို Visibile to Public, Private ဆိုပြီး နှစ်ခုထားလို့ရမယ်။ ဒါကနောက်ထပ် features အနေနဲ့ ကျောင်းသားတွေက သူတို့အချင်းချင်းဆက်သွယ်စကားပြောနိုင်အောင်ဖြစ်ပါတယ်။ 
+
+
+
+
+----
+
+myanmar က ကျောင်းသားတွေအတွက် jump server myanmar ip နဲ့ ထောင်ထားပေးရမယ်။ 
+
+admin android app, မှာ vpn tunnel ထည့်မြုတ်ပြီးဆက်သွယ်မယ်။ 

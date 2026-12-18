@@ -4,6 +4,7 @@ import io
 import os
 import time
 import ssl
+from datetime import datetime, timedelta, timezone
 from urllib.parse import urlparse
 
 import httpx
@@ -97,6 +98,13 @@ api("POST",f"wallet/internal/telegram/{pid}",token,status=404,decision="APPROVED
 adm = api("POST","admin/auth/signin",
           username="admin@example.com",password="Admin-test-1234")["access_token"]
 assert api("GET","admin/auth/me",adm)["role"] == "ADMIN"
+for _ in range(2):
+    api("POST","admin/auth/signin",status=401,
+        username="admin@example.com",password="test-invalid")
+blocked = client.post("admin/auth/signin",json={
+    "username":"admin@example.com","password":"test-invalid",
+})
+assert blocked.status_code == 429 and int(blocked.headers["Retry-After"]) > 0
 api("PUT","pcd/rate",adm,mmk_per_pcd=10000)
 push(1,"APPROVED",pid,actor=99)
 assert api("GET","wallet/",token)["balance"] == 0
@@ -104,6 +112,11 @@ push(2,"APPROVED",pid)
 push(3,"APPROVED",pid)
 api("POST",f"wallet/reviews/{pid}",other,decision="APPROVED")
 assert float(api("GET","wallet/",token)["balance"]) == 100
+learning = api("GET","wallet/learning",token)["items"]
+assert any(item["slug"] == "ai-crash-course" for item in learning)
+notice = api("GET","wallet/notifications",token)
+assert notice["unread"] >= 1
+assert any(item["type"] == "PAYMENT_APPROVED" for item in notice["items"])
 q = api("POST","payments/checkout",token,status=201,**selection)
 assert float(q["pcd"]) == 50
 api("POST",f"payments/{q['id']}/submit",token,status=409,**receipt)
@@ -113,9 +126,39 @@ push(4,"REJECTED",q["id"])
 assert float(api("GET","wallet/",token)["balance"]) == 100
 assert not api("GET","payments/pending",other)["items"]
 assert api("GET","wallet/",other)["balance"] == 0
-for i in range(5):
+
+# The admin console review path creates the same student credit and notice.
+admin_purchase = api("POST","payments/checkout",token,status=201,**selection)
+admin_receipt = dict(receipt, transaction_id="TX-ADMIN-1")
+api("POST",f"payments/{admin_purchase['id']}/submit",token,**admin_receipt)
+admin_review = api(
+    "POST",f"admin/payments/{admin_purchase['id']}/review",adm,
+    decision="APPROVED",
+)
+assert admin_review["decision"] == "APPROVED"
+assert float(api("GET","wallet/",token)["balance"]) == 150
+assert any(item["slug"] == "ai-crash-course"
+           for item in api("GET","wallet/learning",token)["items"])
+api("POST","wallet/notifications/read-all",token)
+assert api("GET","wallet/notifications",token)["unread"] == 0
+
+for i in range(2):
     api("POST","auth/signin",status=401,email=details["email"],password="test-invalid")
-api("POST","auth/signin",status=429,**details)
+blocked = client.post("auth/signin",json={
+    "email": details["email"], "password": "test-invalid",
+})
+assert blocked.status_code == 429 and int(blocked.headers["Retry-After"]) > 0
+lockout = db["login_lockouts"].find_one({"_id": "signin:" + details["email"]})
+assert lockout["failed_attempts"] == 3
+db["login_lockouts"].update_one(
+    {"_id": lockout["_id"]},
+    {"$set": {"locked_until": datetime.now(timezone.utc) - timedelta(seconds=1)}},
+)
+blocked = client.post("auth/signin",json={
+    "email": details["email"], "password": "test-invalid",
+})
+assert blocked.status_code == 429
+assert 90 < int(blocked.headers["Retry-After"]) <= 120
 
 # Phase 7: both databases can be backed up and restored from the admin console API.
 assert isinstance(api("GET","admin/backups",adm)["items"], list)
@@ -186,7 +229,7 @@ created_markdown = api(
 )
 edited_markdown = created_markdown["markdown"].replace(
     "title: New course title", "title: Integration Test Course"
-).replace("1. `video-filename.mp4`", "1. `video-filename.mp4`\n2. `second-video.mp4`")
+).replace("1. `Lesson name`", "1. `First lesson`\n2. `Second lesson`")
 updated_course = api(
     "PUT", f"admin/courses/{created_course['slug']}/markdown", adm,
     markdown=edited_markdown,
@@ -198,11 +241,16 @@ assert any(c["slug"] == created_course["slug"] and c["total_videos"] == 2
 # Phase 10 — profile edits require the current password and are audited.
 profile_before = api("GET","auth/profile",token)
 assert profile_before["email"] == details["email"]
+assert profile_before["visibility"] == "PRIVATE"
 api("PUT","auth/profile",token,status=401,
     full_name="Intruder",password="definitely-wrong")
 renamed = api("PUT","auth/profile",token,full_name="Renamed Learner",
-              icon="rocket",country="Myanmar",password=details["password"])
+              icon="rocket",country="Myanmar",visibility="PUBLIC",
+              password=details["password"])
 assert renamed["fullName"] == "Renamed Learner" and renamed["icon"] == "rocket"
+assert renamed["visibility"] == "PUBLIC"
+assert any(item["fullName"] == "Renamed Learner"
+           for item in api("GET","auth/directory",other)["items"])
 changes = api("GET","auth/profile/changes",token)["items"]
 assert any(c["field"] == "full_name" and c["newValue"] == "Renamed Learner"
            for c in changes)
@@ -229,4 +277,23 @@ receipt["transaction_id"]="TX-ADMIN-CONSOLE"
 api("POST","payments/%s/submit" % admin_checkout["id"],token,**receipt)
 api("POST","admin/payments/%s/review" % admin_checkout["id"],adm,decision="APPROVED")
 assert float(api("GET","wallet/",token)["balance"]) > 100
-print("PASS: profile audit, user/payment management, auth, account history, checkout, owner isolation, mock Telegram, approval, duplicate prevention, rejection, rate changes, PCD balance, dedicated admin auth, both-database backup/restore, .json exports and editable course Markdown")
+assert any(item["slug"] == "ai-crash-course"
+           for item in api("GET","wallet/learning",token)["items"])
+notifications = api("GET","wallet/notifications",token)
+assert any(item["type"] == "PAYMENT_APPROVED" for item in notifications["items"])
+
+# User-initiated account close locks sign-in but preserves historical records.
+closed_details = {"email": "closed@example.test", "password": "Close-pass-1"}
+closed = api("POST","auth/signup",status=201,full_name="Closing Learner",
+             **profile,**closed_details)
+closed_token = closed["access_token"]
+assert api("DELETE","auth/account",closed_token,password=closed_details["password"])[
+    "account_status"] == "LOCKED"
+api("GET","auth/me",closed_token,status=401)
+api("POST","auth/signin",status=403,**closed_details)
+closed_row = db["users"].find_one({"email": closed_details["email"]})
+assert closed_row and closed_row["is_active"] is False
+assert db["profile_changes"].find_one({
+    "user_id": closed_row["id"], "field": "account_status",
+}) is not None
+print("PASS: UTC API data, escalating student/admin lockouts, profile privacy/close, My Learning, payment approval/credit/notifications, and core integration flows")

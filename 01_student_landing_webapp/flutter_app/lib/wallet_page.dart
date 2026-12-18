@@ -6,6 +6,7 @@ import 'package:flutter/material.dart';
 import 'api_service.dart';
 import 'auth_controller.dart';
 import 'design_system.dart';
+import 'time_format.dart';
 import 'widgets.dart';
 
 class WalletPage extends StatelessWidget {
@@ -372,7 +373,7 @@ class _WalletState extends State<_Wallet> {
                                   style: theme.textTheme.titleMedium,
                                 ),
                                 Text(
-                                  '${row["submitted_at"].toString().split("T").first} · ${money(row["amount_mmk"])}',
+                                  '${localDateTime(row["submitted_at"])} · ${money(row["amount_mmk"])}',
                                 ),
                                 Wrap(
                                   spacing: 12,

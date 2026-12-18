@@ -22,6 +22,10 @@ The shared helper at `00_api_services_containers/shared/db.py` provides
 `get_db()`, `next_id()` and `utcnow()`. The helper caches Mongo clients and uses
 the database name from the connection URI.
 
+Containers run with `TZ=UTC`; stored timestamps and API timestamp strings use
+UTC. Student and admin Flutter clients convert these timestamps to the browser
+device's local timezone for display.
+
 ## Collections
 
 The student database has `courses`, `users`, `auth_sessions`, `login_history`,

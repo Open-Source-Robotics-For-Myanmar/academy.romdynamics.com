@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import '../api_service.dart';
 import '../design_system.dart';
 import '../models.dart';
+import '../time_format.dart';
 import '../widgets.dart';
 
 class UserDetailPage extends StatefulWidget {
@@ -97,13 +98,19 @@ class _UserDetailPageState extends State<UserDetailPage> {
                                 children: <Widget>[
                                   SizedBox(
                                     width: width,
-                                    child: _events(context, 'Login history',
-                                        detail.logins),
+                                    child: _events(
+                                      context,
+                                      'Login history',
+                                      detail.logins,
+                                    ),
                                   ),
                                   SizedBox(
                                     width: width,
-                                    child: _events(context, 'Profile changes',
-                                        detail.changes),
+                                    child: _events(
+                                      context,
+                                      'Profile changes',
+                                      detail.changes,
+                                    ),
                                   ),
                                 ],
                               );
@@ -123,14 +130,20 @@ class _UserDetailPageState extends State<UserDetailPage> {
         children: <Widget>[
           Row(
             children: <Widget>[
-              const Icon(Icons.person_outline, size: 40, color: AdminColors.seed),
+              const Icon(
+                Icons.person_outline,
+                size: 40,
+                color: AdminColors.seed,
+              ),
               const SizedBox(width: AdminSpace.md),
               Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: <Widget>[
-                    Text(user.fullName,
-                        style: Theme.of(context).textTheme.titleLarge),
+                    Text(
+                      user.fullName,
+                      style: Theme.of(context).textTheme.titleLarge,
+                    ),
                     Text(user.email),
                   ],
                 ),
@@ -154,7 +167,9 @@ class _UserDetailPageState extends State<UserDetailPage> {
               ),
               StatusChip(
                 label: user.approved ? 'Approved' : 'Pending',
-                color: user.approved ? AdminColors.success : AdminColors.warning,
+                color: user.approved
+                    ? AdminColors.success
+                    : AdminColors.warning,
               ),
               StatusChip(
                 label: '${user.activeSessions} session(s)',
@@ -166,9 +181,11 @@ class _UserDetailPageState extends State<UserDetailPage> {
           Text('Phone: ${user.phoneNumber ?? '—'}'),
           Text('Country: ${user.country ?? '—'}'),
           Text('Education / career: ${user.educationOrCareer ?? '—'}'),
-          Text('Joined: ${user.createdAt ?? '—'}'),
-          Text('Wallet: ${user.walletBalance.toStringAsFixed(2)} PCD '
-              '(${user.walletCredits} credits)'),
+          Text('Joined: ${localDateTime(user.createdAt)}'),
+          Text(
+            'Wallet: ${user.walletBalance.toStringAsFixed(2)} PCD '
+            '(${user.walletCredits} credits)',
+          ),
         ],
       ),
     );
@@ -179,8 +196,10 @@ class _UserDetailPageState extends State<UserDetailPage> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: <Widget>[
-          Text('Courses and payments (${user.courses.length})',
-              style: Theme.of(context).textTheme.titleMedium),
+          Text(
+            'Courses and payments (${user.courses.length})',
+            style: Theme.of(context).textTheme.titleMedium,
+          ),
           const SizedBox(height: AdminSpace.sm),
           if (user.courses.isEmpty)
             const Text('No purchased courses yet.')
@@ -198,8 +217,8 @@ class _UserDetailPageState extends State<UserDetailPage> {
                   color: course.status == 'APPROVED'
                       ? AdminColors.success
                       : course.status == 'REJECTED'
-                          ? AdminColors.danger
-                          : AdminColors.warning,
+                      ? AdminColors.danger
+                      : AdminColors.warning,
                 ),
               ),
         ],
@@ -223,9 +242,7 @@ class _UserDetailPageState extends State<UserDetailPage> {
                 title: Text(event.label),
                 subtitle: Text(event.detail),
                 trailing: Text(
-                  event.at != null && event.at!.length >= 16
-                      ? event.at!.substring(0, 16)
-                      : event.at ?? '',
+                  localDateTime(event.at),
                   style: Theme.of(context).textTheme.bodySmall,
                 ),
               ),

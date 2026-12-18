@@ -52,6 +52,7 @@ def provision() -> None:
     db["admin_sessions"].update_many(
         {"revoked_at": None}, {"$set": {"revoked_at": now}}
     )
+    db["admin_login_lockouts"].delete_one({"_id": email})
     print("Administrator account ready; all sessions were revoked.")
 
 

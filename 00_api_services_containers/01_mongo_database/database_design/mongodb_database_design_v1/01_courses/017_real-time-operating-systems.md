@@ -17,17 +17,17 @@ fees:
 
 #### RTOS
 
-1. `01_Recording_Setup.mkv`
-2. `02_WarmingUp.mkv`
-3. `03_What_RTOS.mkv`
-4. `04_Basic_RTOS.mkv`
-5. `05_EyeRelax.mkv`
-6. `05_MM_RTOS.mkv`
-7. `06_Intermediate.mkv`
-8. `07_chillout.mkv`
-9. `08_ISR_Safe.mkv`
-10. `09_th_State_HOOK.mkv`
-11. `10_Scheduling.mkv`
-12. `11_queue.mkv`
+1. `01_Recording_Setup`
+2. `02_WarmingUp`
+3. `03_What_RTOS`
+4. `04_Basic_RTOS`
+5. `05_EyeRelax`
+6. `05_MM_RTOS`
+7. `06_Intermediate`
+8. `07_chillout`
+9. `08_ISR_Safe`
+10. `09_th_State_HOOK`
+11. `10_Scheduling`
+12. `11_queue`
 
 ---

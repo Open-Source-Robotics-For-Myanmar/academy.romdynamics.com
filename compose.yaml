@@ -2,8 +2,12 @@ name: romdynamics-phase1
 
 x-database-url: &database-url mongodb://${MONGO_USER:-romdynamics}:${MONGO_PASSWORD:-dev-password-change-me}@01_mongo_database:27017/${MONGO_DB:-romdynamics}?authSource=admin
 x-admin-database-url: &admin-database-url mongodb://${ADMIN_MONGO_USER:-romdynamics_admin}:${ADMIN_MONGO_PASSWORD:-change-me}@13_admin_mongo_database:27017/${ADMIN_MONGO_DB:-romdynamics_admin}?authSource=admin
+# Store and log timestamps in UTC; clients display them in the viewer's locale.
+x-utc-environment: &utc-environment
+  TZ: UTC
 x-portal: &portal
   environment:
+    <<: *utc-environment
     DATABASE_URL: *database-url
     ADMIN_AUTH_SERVICE_URL: http://11_admin_authentication:8000
   volumes:
@@ -19,6 +23,7 @@ services:
     build: ./00_api_services_containers/00_nginx_proxy
     image: romrobotics/academy:00_nginx_proxy
     container_name: ${CONTAINER_PREFIX:-staging_}00_nginx_proxy
+    environment: *utc-environment
     extends:
       file: compose.${APP_ENV:-staging}.yaml
       service: 00_nginx_proxy
@@ -49,6 +54,7 @@ services:
     build: ./01_student_landing_webapp
     image: romrobotics/academy:01_student_landing_webapp
     container_name: ${CONTAINER_PREFIX:-staging_}01_student_landing_webapp
+    environment: *utc-environment
     expose:
       - "8080"
     healthcheck:
@@ -70,6 +76,7 @@ services:
     build: ./02_admin_landing_webapp
     image: romrobotics/academy:02_admin_landing_webapp
     container_name: ${CONTAINER_PREFIX:-staging_}02_admin_landing_webapp
+    environment: *utc-environment
     # Only staging publishes the HTTP console on host port 8080.
     extends:
       file: compose.${APP_ENV:-staging}.yaml
@@ -87,6 +94,7 @@ services:
       file: compose.${APP_ENV:-staging}.yaml
       service: 01_mongo_database
     environment:
+      <<: *utc-environment
       MONGO_INITDB_DATABASE: ${MONGO_DB:-romdynamics}
       MONGO_INITDB_ROOT_USERNAME: ${MONGO_USER:-romdynamics}
       MONGO_INITDB_ROOT_PASSWORD: ${MONGO_PASSWORD:-dev-password-change-me}
@@ -107,6 +115,7 @@ services:
     image: romrobotics/academy:02_courses
     container_name: ${CONTAINER_PREFIX:-staging_}02_courses
     environment:
+      <<: *utc-environment
       DATABASE_URL: *database-url
       COURSE_DATA_DIR: /app/course_data
     volumes:
@@ -129,6 +138,7 @@ services:
     image: romrobotics/academy:03_user_authentication
     container_name: ${CONTAINER_PREFIX:-staging_}03_user_authentication
     environment:
+      <<: *utc-environment
       DATABASE_URL: *database-url
       ADMIN_EMAIL: ${ADMIN_EMAIL:-romdynamics@gmail.com}
       AUTH_SECRET: ${AUTH_SECRET:-dev-secret-change-me}
@@ -136,6 +146,7 @@ services:
       AUTH_TTL_SECONDS: ${AUTH_TTL_SECONDS:-3600}
     volumes:
       - ./00_api_services_containers/shared/db.py:/app/db.py:ro
+      - ./00_api_services_containers/shared/login_lockout.py:/app/login_lockout.py:ro
     healthcheck:
       test: ["CMD-SHELL", "python -c \"import urllib.request; urllib.request.urlopen('http://localhost:8000/health', timeout=2)\""]
       interval: 10s
@@ -167,6 +178,7 @@ services:
     image: romrobotics/academy:05_students_wallet
     container_name: ${CONTAINER_PREFIX:-staging_}05_students_wallet
     environment:
+      <<: *utc-environment
       DATABASE_URL: *database-url
       ADMIN_AUTH_SERVICE_URL: http://11_admin_authentication:8000
       TELEGRAM_ADMIN_USER_CHAT_ID: ${TELEGRAM_ADMIN_USER_CHAT_ID:-}
@@ -182,6 +194,7 @@ services:
     image: romrobotics/academy:08_telegram_bot_monitoring_api_logs
     container_name: ${CONTAINER_PREFIX:-staging_}08_telegram_bot_monitoring_api_logs
     environment:
+      <<: *utc-environment
       TELEGRAM_ADMIN_USER_CHAT_ID: ${TELEGRAM_ADMIN_USER_CHAT_ID:-}
       TELEGRAM_BOT_TOKEN: ${TELEGRAM_BOT_TOKEN:-}
       TELEGRAM_GROUP_CHAT_ID: ${TELEGRAM_GROUP_CHAT_ID:-}
@@ -201,6 +214,7 @@ services:
     image: romrobotics/academy:11_admin_authentication
     container_name: ${CONTAINER_PREFIX:-staging_}11_admin_authentication
     environment:
+      <<: *utc-environment
       ADMIN_DATABASE_URL: *admin-database-url
       ADMIN_AUTH_SECRET: ${ADMIN_AUTH_SECRET:-dev-admin-secret-change-me}
       ADMIN_AUTH_TTL_SECONDS: ${AUTH_TTL_SECONDS:-3600}
@@ -209,6 +223,7 @@ services:
       TELEGRAM_SERVICE_URL: http://08_telegram_bot_monitoring_api_logs:8000
     volumes:
       - ./00_api_services_containers/shared/db.py:/app/db.py:ro
+      - ./00_api_services_containers/shared/login_lockout.py:/app/login_lockout.py:ro
     depends_on:
       13_admin_mongo_database:
         condition: service_healthy
@@ -227,6 +242,7 @@ services:
     image: romrobotics/academy:12_admin_managements_api
     container_name: ${CONTAINER_PREFIX:-staging_}12_admin_managements_api
     environment:
+      <<: *utc-environment
       STUDENT_DATABASE_URL: *database-url
       ADMIN_DATABASE_URL: *admin-database-url
       AUTH_SERVICE_URL: http://11_admin_authentication:8000
@@ -250,6 +266,7 @@ services:
     image: romrobotics/academy:13_admin_mongo_database
     container_name: ${CONTAINER_PREFIX:-staging_}13_admin_mongo_database
     environment:
+      <<: *utc-environment
       MONGO_INITDB_DATABASE: ${ADMIN_MONGO_DB:-romdynamics_admin}
       MONGO_INITDB_ROOT_USERNAME: ${ADMIN_MONGO_USER:-romdynamics_admin}
       MONGO_INITDB_ROOT_PASSWORD: ${ADMIN_MONGO_PASSWORD:-change-me}

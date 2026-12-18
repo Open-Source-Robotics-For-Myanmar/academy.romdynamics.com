@@ -14,16 +14,16 @@ fees: []
 
 #### 01 Linux and GPG
 
-1. `01 GPG Encrypt Decrypt.mp4`
-2. `02 GPG Export Import.mp4`
-3. `03 GPG Adding Signature.mp4`
-4. `04 Debian Release InRelease.mp4`
-5. `05 Creating ROS2 Debian package.mp4`
-6. `06 Generate GPG Key pair.mp4`
-7. `07 Creating APT Repo using GitHub.mp4`
+1. `01 GPG Encrypt Decrypt`
+2. `02 GPG Export Import`
+3. `03 GPG Adding Signature`
+4. `04 Debian Release InRelease`
+5. `05 Creating ROS2 Debian package`
+6. `06 Generate GPG Key pair`
+7. `07 Creating APT Repo using GitHub`
 
 #### 02 Research from Reeman Waiter Robot
 
-1. `01 PCL_pointcloud_to_scan.mp4`
+1. `01 PCL_pointcloud_to_scan`
 
 ---

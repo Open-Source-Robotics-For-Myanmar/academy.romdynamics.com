@@ -91,41 +91,47 @@ class _UsersPageState extends State<UsersPage> {
             ),
           ),
           const SizedBox(height: AdminSpace.md),
-          Wrap(
-            spacing: AdminSpace.md,
-            runSpacing: AdminSpace.md,
-            crossAxisAlignment: WrapCrossAlignment.center,
-            children: <Widget>[
-              SizedBox(
-                width: 320,
-                child: TextField(
-                  controller: _search,
-                  decoration: const InputDecoration(
-                    labelText: 'Search email or account ID',
-                    prefixIcon: Icon(Icons.search),
-                    border: OutlineInputBorder(),
+          LayoutBuilder(
+            builder: (context, constraints) {
+              final searchWidth =
+                  constraints.maxWidth < 360 ? constraints.maxWidth : 320.0;
+              return Wrap(
+                spacing: AdminSpace.md,
+                runSpacing: AdminSpace.md,
+                crossAxisAlignment: WrapCrossAlignment.center,
+                children: <Widget>[
+                  SizedBox(
+                    width: searchWidth,
+                    child: TextField(
+                      controller: _search,
+                      decoration: const InputDecoration(
+                        labelText: 'Search email or account ID',
+                        prefixIcon: Icon(Icons.search),
+                        border: OutlineInputBorder(),
+                      ),
+                      onSubmitted: (_) => _load(),
+                    ),
                   ),
-                  onSubmitted: (_) => _load(),
-                ),
-              ),
-              DropdownButton<String>(
-                value: _status,
-                onChanged: (value) {
-                  setState(() => _status = value ?? 'all');
-                  _load();
-                },
-                items: const <DropdownMenuItem<String>>[
-                  DropdownMenuItem(value: 'all', child: Text('All')),
-                  DropdownMenuItem(value: 'active', child: Text('Active')),
-                  DropdownMenuItem(value: 'locked', child: Text('Locked')),
-                  DropdownMenuItem(value: 'pending', child: Text('Pending')),
+                  DropdownButton<String>(
+                    value: _status,
+                    onChanged: (value) {
+                      setState(() => _status = value ?? 'all');
+                      _load();
+                    },
+                    items: const <DropdownMenuItem<String>>[
+                      DropdownMenuItem(value: 'all', child: Text('All')),
+                      DropdownMenuItem(value: 'active', child: Text('Active')),
+                      DropdownMenuItem(value: 'locked', child: Text('Locked')),
+                      DropdownMenuItem(value: 'pending', child: Text('Pending')),
+                    ],
+                  ),
+                  FilledButton.tonal(
+                    onPressed: _load,
+                    child: const Text('Search'),
+                  ),
                 ],
-              ),
-              FilledButton.tonal(
-                onPressed: _load,
-                child: const Text('Search'),
-              ),
-            ],
+              );
+            },
           ),
           const SizedBox(height: AdminSpace.lg),
           StatePane(
@@ -146,7 +152,7 @@ class _UsersPageState extends State<UsersPage> {
                   children: <Widget>[
                     for (final user in _users)
                       SizedBox(
-                        width: width.clamp(260.0, 520.0),
+                        width: width.clamp(0.0, 520.0),
                         child: AdminCard(
                           child: Column(
                             crossAxisAlignment: CrossAxisAlignment.start,

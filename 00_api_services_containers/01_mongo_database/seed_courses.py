@@ -15,6 +15,16 @@ COURSE_ID_RE = re.compile(r"^\d{3}$")
 SLUG_RE = re.compile(r"^[a-z0-9][a-z0-9-]{0,119}$")
 HEADING_RE = re.compile(r"^(#{3,6})\s+(.+?)\s*$")
 VIDEO_RE = re.compile(r"^\s*\d+\.\s+`(.+?)`\s*$")
+VIDEO_EXTENSIONS = {
+    ".3gp", ".avi", ".flv", ".m2ts", ".m4v", ".mkv", ".mov", ".mp4",
+    ".mpeg", ".mpg", ".ogv", ".ts", ".webm", ".wmv",
+}
+
+
+def _lesson_title(filename: str) -> str:
+    title = filename.strip()
+    suffix = Path(title).suffix.lower()
+    return title[:-len(suffix)] if suffix in VIDEO_EXTENSIONS else title
 
 
 def parse_course_markdown(markdown: str, folder: str, filename: str) -> dict:
@@ -106,12 +116,12 @@ def parse_outline(markdown: str, *, module_sections: bool) -> dict:
         video = VIDEO_RE.match(line)
         if video:
             if stack:
-                stack[-1][1]["videos"].append(video.group(1))
+                stack[-1][1]["videos"].append(_lesson_title(video.group(1)))
             else:
                 if loose is None:
                     loose = {"title": "Course videos", "videos": [], "children": []}
                     sections.append(loose)
-                loose["videos"].append(video.group(1))
+                loose["videos"].append(_lesson_title(video.group(1)))
 
     total_videos = _count_videos(sections)
     return {

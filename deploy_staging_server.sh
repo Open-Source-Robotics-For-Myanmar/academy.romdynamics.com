@@ -74,6 +74,8 @@ provision_admin() {
     local network="$1" host="$2"
     "${DOCKER[@]}" run --rm --network "$network" \
         -v "$(pwd)/00_api_services_containers/shared/db.py:/app/db.py:ro" \
+        -v "$(pwd)/00_api_services_containers/shared/login_lockout.py:/app/login_lockout.py:ro" \
+        -e "TZ=UTC" \
         -e "ADMIN_DATABASE_URL=mongodb://${ADMIN_MONGO_USER}:${ADMIN_MONGO_PASSWORD}@${host}:27017/${ADMIN_MONGO_DB}?authSource=admin" \
         -e "ADMIN_EMAIL=${ADMIN_EMAIL}" \
         -e "ADMIN_PASSWORD=${ADMIN_PASSWORD}" \
@@ -110,7 +112,7 @@ ensure_admin_db() {
 copy_db() {
     local network="$1" src="$2" dst="$3" user="$4" password="$5" db="$6"
     "${DOCKER[@]}" run --rm -i --network "$network" \
-        romrobotics/academy:01_mongo_database mongosh --nodb --quiet <<JS
+        -e "TZ=UTC" romrobotics/academy:01_mongo_database mongosh --nodb --quiet <<JS
 const source = connect("mongodb://${user}:${password}@${src}:27017/${db}?authSource=admin");
 const target = connect("mongodb://${user}:${password}@${dst}:27017/${db}?authSource=admin");
 let total = 0;

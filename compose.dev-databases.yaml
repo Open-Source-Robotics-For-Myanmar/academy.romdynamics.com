@@ -9,6 +9,7 @@ services:
     image: romrobotics/academy:01_mongo_database
     container_name: development_01_mongo_database
     environment:
+      TZ: UTC
       MONGO_INITDB_DATABASE: ${MONGO_DB:-romdynamics}
       MONGO_INITDB_ROOT_USERNAME: ${MONGO_USER:-romdynamics}
       MONGO_INITDB_ROOT_PASSWORD: ${MONGO_PASSWORD:-dev-password-change-me}
@@ -27,6 +28,7 @@ services:
     image: romrobotics/academy:13_admin_mongo_database
     container_name: development_13_admin_mongo_database
     environment:
+      TZ: UTC
       MONGO_INITDB_DATABASE: ${ADMIN_MONGO_DB:-romdynamics_admin}
       MONGO_INITDB_ROOT_USERNAME: ${ADMIN_MONGO_USER:-romdynamics_admin}
       MONGO_INITDB_ROOT_PASSWORD: ${ADMIN_MONGO_PASSWORD:-change-me}

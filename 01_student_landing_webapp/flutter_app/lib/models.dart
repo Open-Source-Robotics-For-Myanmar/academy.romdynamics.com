@@ -19,7 +19,9 @@ class CourseOutlineNode {
       videos.length + children.fold(0, (sum, node) => sum + node.videoCount);
 
   factory CourseOutlineNode.fromJson(dynamic item) {
-    final map = item is Map ? Map<String, dynamic>.from(item) : <dynamic, dynamic>{};
+    final map = item is Map
+        ? Map<String, dynamic>.from(item)
+        : <dynamic, dynamic>{};
     final rawVideos = map['videos'];
     final videos = <String>[];
     if (rawVideos is List) {
@@ -167,6 +169,7 @@ class User {
     this.country,
     this.educationOrCareer,
     this.icon,
+    this.visibility = 'PRIVATE',
   });
 
   final int id;
@@ -179,6 +182,7 @@ class User {
   final String? country;
   final String? educationOrCareer;
   final String? icon;
+  final String visibility;
 
   factory User.fromJson(Map<String, dynamic> json) {
     final idRaw = json['id'] ?? json['user_id'];
@@ -198,8 +202,10 @@ class User {
       phoneNumber: (json['phoneNumber'] ?? json['phone_number'])?.toString(),
       country: json['country']?.toString(),
       educationOrCareer:
-          (json['educationOrCareer'] ?? json['education_or_career'])?.toString(),
+          (json['educationOrCareer'] ?? json['education_or_career'])
+              ?.toString(),
       icon: json['icon']?.toString(),
+      visibility: json['visibility']?.toString() ?? 'PRIVATE',
     );
   }
 
@@ -214,6 +220,7 @@ class User {
     'country': country,
     'educationOrCareer': educationOrCareer,
     'icon': icon,
+    'visibility': visibility,
   };
 
   String get initials {
@@ -253,10 +260,10 @@ class ProfileChange {
   final String changedAt;
 
   factory ProfileChange.fromJson(Map<String, dynamic> json) => ProfileChange(
-        field: json['field']?.toString() ?? '',
-        oldValue: json['oldValue']?.toString(),
-        newValue: json['newValue']?.toString(),
-        changedBy: json['changedBy']?.toString() ?? 'STUDENT',
-        changedAt: json['changedAt']?.toString() ?? '',
-      );
+    field: json['field']?.toString() ?? '',
+    oldValue: json['oldValue']?.toString(),
+    newValue: json['newValue']?.toString(),
+    changedBy: json['changedBy']?.toString() ?? 'STUDENT',
+    changedAt: json['changedAt']?.toString() ?? '',
+  );
 }

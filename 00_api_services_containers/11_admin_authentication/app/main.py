@@ -8,7 +8,6 @@ exponential backoff and best-effort Telegram audit) against its own database.
 from __future__ import annotations
 
 import logging
-import math
 import os
 import uuid
 from datetime import datetime, timedelta, timezone
@@ -21,6 +20,7 @@ from fastapi import Depends, FastAPI, Header, HTTPException, Request
 from pydantic import BaseModel, Field, model_validator
 
 from db import get_db, next_id, utcnow
+from login_lockout import clear_failures, record_failure, remaining_seconds
 
 logger = logging.getLogger("admin-auth")
 logging.basicConfig(level=logging.INFO)
@@ -37,6 +37,7 @@ ADMIN_PASSWORD = os.getenv("ADMIN_PASSWORD", "")
 ADMINS = "admins"
 SESSIONS = "admin_sessions"
 HISTORY = "admin_login_history"
+LOCKOUTS = "admin_login_lockouts"
 
 app = FastAPI(title="ROM Dynamics Learn — admin auth", root_path="/api/admin/auth")
 
@@ -161,33 +162,33 @@ def audit(db, request: Request, row, email: str, event: str, reason=None) -> Non
         logger.warning("Telegram notification could not be sent", exc_info=True)
 
 
-def cooldown(db, email: str) -> int:
-    cutoff = utcnow() - timedelta(minutes=15)
-    failures = list(db[HISTORY].find(
-        {"email": email, "success": False, "created_at": {"$gt": cutoff}},
-        {"created_at": 1},
-    ).sort("created_at", -1))
-    if len(failures) < 5:
-        return 0
-    elapsed = (utcnow() - failures[0]["created_at"]).total_seconds()
-    wait = min(900, 30 * (2 ** max(0, len(failures) - 5)))
-    return max(0, math.ceil(wait - elapsed))
+def check_lockout(db, email: str) -> None:
+    wait = remaining_seconds(db[LOCKOUTS], email)
+    if wait:
+        raise HTTPException(
+            429,
+            f"Too many attempts. Retry in {wait} seconds.",
+            headers={"Retry-After": str(wait)},
+        )
 
 
 def verify(db, request: Request, email: str, password: str):
-    wait = cooldown(db, email)
-    if wait:
-        raise HTTPException(
-            429, f"Too many attempts. Retry in {wait} seconds.",
-            headers={"Retry-After": str(wait)},
-        )
+    check_lockout(db, email)
     row = db[ADMINS].find_one({"email": email})
     if not row or not bcrypt.checkpw(password.encode(), row["password_hash"].encode()):
         audit(db, request, row, email, "SIGNIN_FAILED", "INVALID_CREDENTIALS")
+        wait = record_failure(db[LOCKOUTS], email)
+        if wait:
+            raise HTTPException(
+                429,
+                f"Too many attempts. Retry in {wait} seconds.",
+                headers={"Retry-After": str(wait)},
+            )
         raise HTTPException(401, "Invalid administrator credentials.")
     if not row["is_active"]:
         audit(db, request, row, email, "SIGNIN_FAILED", "INACTIVE_ACCOUNT")
         raise HTTPException(403, "This administrator account is inactive.")
+    clear_failures(db[LOCKOUTS], email)
     return row
 
 
@@ -277,5 +278,6 @@ def change_password(payload: PasswordRequest, request: Request, row=Depends(sess
         {"admin_id": row["id"], "revoked_at": None},
         {"$set": {"revoked_at": utcnow()}},
     )
+    clear_failures(db[LOCKOUTS], row["email"])
     audit(db, request, row, row["email"], "PASSWORD_CHANGED")
     return {"ok": True}

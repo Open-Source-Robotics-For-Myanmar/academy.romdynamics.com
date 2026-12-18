@@ -82,8 +82,9 @@ This deletes only `romdynamics-phase1_phase1_mongo_data`.
 - `GET /api/auth/me` with token → 200; without token → 401.
 - Duplicate signup → 409.
 - Wrong password → 401 and a `SIGNIN_FAILED` row.
-- Five failed sign-ins are followed by `429 Too Many Requests` with
-  `Retry-After`; the correct password is also blocked during that window.
+- Three failed passwords cause a `429 Too Many Requests` with `Retry-After`.
+  Each further wrong password after the cooldown doubles the wait, up to 90
+  days; a successful sign-in clears the streak.
 - MongoDB contains the `users` and `login_history` collections with the
   expected documents.
 - The Telegram mock Bot API received successful sign-up/sign-in notifications;

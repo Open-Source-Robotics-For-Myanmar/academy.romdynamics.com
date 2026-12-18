@@ -1,2 +1,3 @@
 FROM mongo:8
+ENV TZ=UTC
 EXPOSE 27017

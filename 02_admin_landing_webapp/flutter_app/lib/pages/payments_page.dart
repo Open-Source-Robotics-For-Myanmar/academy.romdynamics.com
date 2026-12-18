@@ -88,16 +88,20 @@ class _PaymentsPageState extends State<PaymentsPage> {
             child: LayoutBuilder(
               builder: (context, constraints) {
                 final scale = MediaQuery.textScalerOf(context).scale(1.0);
-                final columns = AdminBreakpoints.columns(constraints.maxWidth, scale);
+                final columns = AdminBreakpoints.columns(
+                  constraints.maxWidth,
+                  scale,
+                );
                 final width =
-                    (constraints.maxWidth - AdminSpace.md * (columns - 1)) / columns;
+                    (constraints.maxWidth - AdminSpace.md * (columns - 1)) /
+                    columns;
                 return Wrap(
                   spacing: AdminSpace.md,
                   runSpacing: AdminSpace.md,
                   children: <Widget>[
                     for (final payment in _payments)
                       SizedBox(
-                        width: width.clamp(260.0, 520.0),
+                        width: width.clamp(0.0, 520.0),
                         child: AdminCard(
                           child: Column(
                             crossAxisAlignment: CrossAxisAlignment.start,
@@ -116,8 +120,8 @@ class _PaymentsPageState extends State<PaymentsPage> {
                                 color: payment.status == 'APPROVED'
                                     ? AdminColors.success
                                     : payment.status == 'REJECTED'
-                                        ? AdminColors.danger
-                                        : AdminColors.warning,
+                                    ? AdminColors.danger
+                                    : AdminColors.warning,
                               ),
                               const SizedBox(height: AdminSpace.md),
                               if (payment.status == 'PENDING')

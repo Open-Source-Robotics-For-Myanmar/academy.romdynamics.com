@@ -61,7 +61,8 @@ def run(certs):
     payments["tmpfs"] = ["/app/assets_storage:uid=1000,gid=1000,mode=0700"]
     tests = str(Path("tests").resolve()) + ":/tests:ro"
     payments["volumes"].extend([tests,str(cert)+":/test-ca.pem:ro"])
-    services["botmock"] = {"image":"python:3.12-slim", "volumes":[tests],
+    services["botmock"] = {"image":"python:3.12-slim",
+                           "environment":{"TZ":"UTC"}, "volumes":[tests],
                            "command":["python","/tests/mock_telegram.py"]}
     telegram = services["08_telegram_bot_monitoring_api_logs"]
     telegram["environment"].update(TELEGRAM_API_BASE="http://botmock:8000",

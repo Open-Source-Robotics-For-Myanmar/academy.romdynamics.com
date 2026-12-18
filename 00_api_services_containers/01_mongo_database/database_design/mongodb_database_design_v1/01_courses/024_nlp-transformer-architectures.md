@@ -16,8 +16,8 @@ fees:
 
 ### 01_LLMs
 
-1. `LLMs_01.mp4`
-2. `LLMs_02.mp4`
-3. `LLMs_03.mp4`
+1. `LLMs_01`
+2. `LLMs_02`
+3. `LLMs_03`
 
 ---
