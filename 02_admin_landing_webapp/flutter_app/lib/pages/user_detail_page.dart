@@ -72,52 +72,55 @@ class _UserDetailPageState extends State<UserDetailPage> {
       ),
       body: _busy
           ? const Center(child: CircularProgressIndicator())
-          : SingleChildScrollView(
-              padding: const EdgeInsets.all(AdminSpace.lg),
-              child: StatePane(
-                busy: false,
-                error: _error,
-                onRetry: _load,
-                child: detail == null
-                    ? const SizedBox.shrink()
-                    : Column(
-                        crossAxisAlignment: CrossAxisAlignment.stretch,
-                        children: <Widget>[
-                          _profile(context, detail),
-                          const SizedBox(height: AdminSpace.md),
-                          _courses(context, detail),
-                          const SizedBox(height: AdminSpace.md),
-                          LayoutBuilder(
-                            builder: (context, constraints) {
-                              final width = constraints.maxWidth > 900
-                                  ? (constraints.maxWidth - AdminSpace.md) / 2
-                                  : constraints.maxWidth;
-                              return Wrap(
-                                spacing: AdminSpace.md,
-                                runSpacing: AdminSpace.md,
-                                children: <Widget>[
-                                  SizedBox(
-                                    width: width,
-                                    child: _events(
-                                      context,
-                                      'Login history',
-                                      detail.logins,
+          : SafeArea(
+              child: AdminPage(
+                child: StatePane(
+                  busy: false,
+                  error: _error,
+                  onRetry: _load,
+                  child: detail == null
+                      ? const SizedBox.shrink()
+                      : Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: <Widget>[
+                            _profile(context, detail),
+                            const SizedBox(height: AdminSpace.md),
+                            _courses(context, detail),
+                            const SizedBox(height: AdminSpace.md),
+                            LayoutBuilder(
+                              builder: (context, constraints) {
+                                final width =
+                                    constraints.maxWidth >
+                                        800 * AdminBreakpoints.scale(context)
+                                    ? (constraints.maxWidth - AdminSpace.md) / 2
+                                    : constraints.maxWidth;
+                                return Wrap(
+                                  spacing: AdminSpace.md,
+                                  runSpacing: AdminSpace.md,
+                                  children: <Widget>[
+                                    SizedBox(
+                                      width: width,
+                                      child: _events(
+                                        context,
+                                        'Login history',
+                                        detail.logins,
+                                      ),
                                     ),
-                                  ),
-                                  SizedBox(
-                                    width: width,
-                                    child: _events(
-                                      context,
-                                      'Profile changes',
-                                      detail.changes,
+                                    SizedBox(
+                                      width: width,
+                                      child: _events(
+                                        context,
+                                        'Profile changes',
+                                        detail.changes,
+                                      ),
                                     ),
-                                  ),
-                                ],
-                              );
-                            },
-                          ),
-                        ],
-                      ),
+                                  ],
+                                );
+                              },
+                            ),
+                          ],
+                        ),
+                ),
               ),
             ),
     );
@@ -205,20 +208,29 @@ class _UserDetailPageState extends State<UserDetailPage> {
             const Text('No purchased courses yet.')
           else
             for (final course in user.courses)
-              ListTile(
-                dense: true,
-                leading: const Icon(Icons.school_outlined),
-                title: Text(course.title.isEmpty ? course.slug : course.title),
-                subtitle: Text(
-                  '${course.amountMmk} MMK · ${course.pcd.toStringAsFixed(2)} PCD · ${course.transactionId ?? '—'}',
-                ),
-                trailing: StatusChip(
-                  label: course.status,
-                  color: course.status == 'APPROVED'
-                      ? AdminColors.success
-                      : course.status == 'REJECTED'
-                      ? AdminColors.danger
-                      : AdminColors.warning,
+              Padding(
+                padding: const EdgeInsets.symmetric(vertical: AdminSpace.sm),
+                child: AdminActionRow(
+                  content: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        course.title.isEmpty ? course.slug : course.title,
+                        style: Theme.of(context).textTheme.titleSmall,
+                      ),
+                      Text(
+                        '${course.amountMmk} MMK · ${course.pcd.toStringAsFixed(2)} PCD · ${course.transactionId ?? '—'}',
+                      ),
+                    ],
+                  ),
+                  actions: StatusChip(
+                    label: course.status,
+                    color: course.status == 'APPROVED'
+                        ? AdminColors.success
+                        : course.status == 'REJECTED'
+                        ? AdminColors.danger
+                        : AdminColors.warning,
+                  ),
                 ),
               ),
         ],
@@ -240,10 +252,16 @@ class _UserDetailPageState extends State<UserDetailPage> {
               ListTile(
                 dense: true,
                 title: Text(event.label),
-                subtitle: Text(event.detail),
-                trailing: Text(
-                  localDateTime(event.at),
-                  style: Theme.of(context).textTheme.bodySmall,
+                contentPadding: EdgeInsets.zero,
+                subtitle: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(event.detail),
+                    Text(
+                      localDateTime(event.at),
+                      style: Theme.of(context).textTheme.bodySmall,
+                    ),
+                  ],
                 ),
               ),
         ],

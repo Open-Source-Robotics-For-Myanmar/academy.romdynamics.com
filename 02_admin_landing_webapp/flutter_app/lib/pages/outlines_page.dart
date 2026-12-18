@@ -79,8 +79,7 @@ class _OutlinesPageState extends State<OutlinesPage> {
     final selected = _courses.where((course) => course.slug == _slug).toList();
     final current = selected.isEmpty ? null : selected.first;
 
-    return SingleChildScrollView(
-      padding: const EdgeInsets.all(AdminSpace.lg),
+    return AdminPage(
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: <Widget>[
@@ -118,13 +117,11 @@ class _OutlinesPageState extends State<OutlinesPage> {
                 crossAxisAlignment: WrapCrossAlignment.center,
                 children: <Widget>[
                   ConstrainedBox(
-                    constraints: const BoxConstraints(
-                      minWidth: 280,
-                      maxWidth: 620,
-                    ),
+                    constraints: const BoxConstraints(maxWidth: 620),
                     child: DropdownButtonFormField<String>(
-                      value: _slug,
+                      initialValue: _slug,
                       isExpanded: true,
+                      itemHeight: null,
                       decoration: const InputDecoration(
                         labelText: 'Course',
                         border: OutlineInputBorder(),
@@ -135,6 +132,7 @@ class _OutlinesPageState extends State<OutlinesPage> {
                             value: course.slug,
                             child: Text(
                               '${course.courseId} · ${course.title}',
+                              maxLines: 2,
                               overflow: TextOverflow.ellipsis,
                             ),
                           ),
@@ -275,80 +273,92 @@ class _CourseMarkdownEditorState extends State<_CourseMarkdownEditor> {
 
   @override
   Widget build(BuildContext context) {
-    final width = MediaQuery.sizeOf(context).width;
-    final height = MediaQuery.sizeOf(context).height;
-    final folder = widget.courseType == 'diploma'
-        ? '02_diploma_courses'
-        : '01_courses';
-
+    final size = MediaQuery.sizeOf(context);
+    final compact = size.width < 640 || size.height < 500;
     return Dialog(
-      child: SizedBox(
-        width: width > 1100 ? 1000 : width * 0.94,
-        height: height * 0.86,
+      insetPadding: EdgeInsets.all(compact ? 8 : 32),
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: 1000, maxHeight: 900),
         child: Padding(
-          padding: const EdgeInsets.all(AdminSpace.lg),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: <Widget>[
-              Text(
-                _isEditing ? 'Edit course Markdown' : 'New course Markdown',
-                style: Theme.of(context).textTheme.headlineSmall,
-              ),
-              const SizedBox(height: AdminSpace.xs),
-              Text('Save location: $folder/'),
-              const SizedBox(height: AdminSpace.md),
-              if (_loading)
-                const Expanded(
-                  child: Center(child: CircularProgressIndicator()),
-                )
-              else
-                Expanded(
-                  child: TextField(
-                    controller: _markdown,
-                    expands: true,
-                    minLines: null,
-                    maxLines: null,
-                    textAlignVertical: TextAlignVertical.top,
-                    keyboardType: TextInputType.multiline,
-                    style: const TextStyle(
-                      fontFamily: 'monospace',
-                      fontSize: 13,
-                      height: 1.45,
+          padding: EdgeInsets.all(compact ? 12 : 24),
+          child: LayoutBuilder(
+            builder: (context, constraints) {
+              final scale = AdminBreakpoints.scale(context);
+              final short = constraints.maxHeight < 360 * scale;
+              final small = constraints.maxWidth < 480 * scale;
+              return SingleChildScrollView(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  spacing: AdminSpace.sm,
+                  children: [
+                    Row(
+                      children: [
+                        IconButton(
+                          tooltip: 'Cancel',
+                          icon: const Icon(Icons.close),
+                          onPressed: _saving
+                              ? null
+                              : () => Navigator.pop(context),
+                        ),
+                        Expanded(
+                          child: Text(
+                            _isEditing
+                                ? 'Edit course'
+                                : 'New ${widget.courseType}',
+                            style: Theme.of(context).textTheme.titleMedium,
+                          ),
+                        ),
+                        if (small)
+                          IconButton.filled(
+                            tooltip: 'Save Markdown',
+                            onPressed: _loading || _saving ? null : _save,
+                            icon: const Icon(Icons.save_outlined),
+                          )
+                        else
+                          FilledButton.icon(
+                            onPressed: _loading || _saving ? null : _save,
+                            icon: const Icon(Icons.save_outlined),
+                            label: Text(_saving ? 'Saving…' : 'Save Markdown'),
+                          ),
+                      ],
                     ),
-                    decoration: const InputDecoration(
-                      border: OutlineInputBorder(),
-                      contentPadding: EdgeInsets.all(AdminSpace.md),
-                      hintText:
-                          'Edit the YAML front matter and Markdown outline…',
+                    if (_error != null)
+                      Text(
+                        _error!,
+                        style: TextStyle(
+                          color: Theme.of(context).colorScheme.error,
+                        ),
+                      ),
+                    SizedBox(
+                      height: (constraints.maxHeight - 64 * scale).clamp(
+                        short ? 120.0 : 200.0,
+                        900.0,
+                      ),
+                      child: _loading
+                          ? const Center(child: CircularProgressIndicator())
+                          : TextField(
+                              controller: _markdown,
+                              expands: true,
+                              minLines: null,
+                              maxLines: null,
+                              textAlignVertical: TextAlignVertical.top,
+                              keyboardType: TextInputType.multiline,
+                              style: const TextStyle(
+                                fontFamily: 'monospace',
+                                fontSize: 13,
+                                height: 1.45,
+                              ),
+                              decoration: const InputDecoration(
+                                border: OutlineInputBorder(),
+                                contentPadding: EdgeInsets.all(12),
+                                hintText: 'Edit the YAML front matter and Markdown outline…',
+                              ),
+                            ),
                     ),
-                  ),
+                  ],
                 ),
-              if (_error != null) ...<Widget>[
-                const SizedBox(height: AdminSpace.sm),
-                Text(
-                  _error!,
-                  style: TextStyle(color: Theme.of(context).colorScheme.error),
-                ),
-              ],
-              const SizedBox(height: AdminSpace.md),
-              Wrap(
-                alignment: WrapAlignment.end,
-                spacing: AdminSpace.sm,
-                children: <Widget>[
-                  TextButton(
-                    onPressed: _saving
-                        ? null
-                        : () => Navigator.of(context).pop(),
-                    child: const Text('Cancel'),
-                  ),
-                  FilledButton.icon(
-                    onPressed: _loading || _saving ? null : _save,
-                    icon: const Icon(Icons.save_outlined),
-                    label: Text(_saving ? 'Saving…' : 'Save Markdown'),
-                  ),
-                ],
-              ),
-            ],
+              );
+            },
           ),
         ),
       ),

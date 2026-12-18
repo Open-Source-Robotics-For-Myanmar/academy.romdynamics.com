@@ -32,9 +32,13 @@ class _ProfilePageState extends State<ProfilePage> {
   bool _busy = true;
   String? _error;
 
+  bool _initialized = false;
+
   @override
-  void initState() {
-    super.initState();
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (_initialized) return;
+    _initialized = true;
     _load();
   }
 
@@ -89,10 +93,12 @@ class _ProfilePageState extends State<ProfilePage> {
   }
 
   Future<String?> _askPassword() async {
-    final controller = TextEditingController();
+    var passwordInput = '';
     final result = await showDialog<String>(
       context: context,
       builder: (context) => AlertDialog(
+        scrollable: true,
+        insetPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
         title: const Text('Confirm with your password'),
         content: Column(
           mainAxisSize: MainAxisSize.min,
@@ -102,7 +108,7 @@ class _ProfilePageState extends State<ProfilePage> {
             ),
             const SizedBox(height: AppSpacing.md),
             TextField(
-              controller: controller,
+              onChanged: (value) => passwordInput = value,
               obscureText: true,
               autofocus: true,
               decoration: const InputDecoration(
@@ -119,15 +125,15 @@ class _ProfilePageState extends State<ProfilePage> {
           ),
           FilledButton(
             onPressed: () {
-              if (controller.text.isNotEmpty)
-                Navigator.of(context).pop(controller.text);
+              if (passwordInput.isNotEmpty) {
+                Navigator.of(context).pop(passwordInput);
+              }
             },
             child: const Text('Save changes'),
           ),
         ],
       ),
     );
-    controller.dispose();
     return result;
   }
 
@@ -196,10 +202,12 @@ class _ProfilePageState extends State<ProfilePage> {
     final token = auth.accessToken;
     if (token == null || token.isEmpty) return;
 
-    final controller = TextEditingController();
+    var passwordInput = '';
     final password = await showDialog<String>(
       context: context,
       builder: (context) => AlertDialog(
+        scrollable: true,
+        insetPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
         title: const Text('Delete account?'),
         content: Column(
           mainAxisSize: MainAxisSize.min,
@@ -212,7 +220,7 @@ class _ProfilePageState extends State<ProfilePage> {
             ),
             const SizedBox(height: AppSpacing.md),
             TextField(
-              controller: controller,
+              onChanged: (value) => passwordInput = value,
               obscureText: true,
               autofocus: true,
               decoration: const InputDecoration(
@@ -233,8 +241,8 @@ class _ProfilePageState extends State<ProfilePage> {
               foregroundColor: Theme.of(context).colorScheme.onError,
             ),
             onPressed: () {
-              if (controller.text.isNotEmpty) {
-                Navigator.pop(context, controller.text);
+              if (passwordInput.isNotEmpty) {
+                Navigator.pop(context, passwordInput);
               }
             },
             child: const Text('Delete account'),
@@ -242,7 +250,6 @@ class _ProfilePageState extends State<ProfilePage> {
         ],
       ),
     );
-    controller.dispose();
     if (password == null || !mounted) return;
 
     setState(() => _busy = true);
@@ -281,7 +288,11 @@ class _ProfilePageState extends State<ProfilePage> {
       body: _busy
           ? const Center(child: CircularProgressIndicator())
           : SingleChildScrollView(
-              padding: const EdgeInsets.all(AppSpacing.lg),
+              padding: EdgeInsets.all(
+                MediaQuery.sizeOf(context).width < 600
+                    ? AppSpacing.md
+                    : AppSpacing.lg,
+              ),
               child: Center(
                 child: ConstrainedBox(
                   constraints: const BoxConstraints(maxWidth: 820),
@@ -300,7 +311,11 @@ class _ProfilePageState extends State<ProfilePage> {
                         ),
                       Card(
                         child: Padding(
-                          padding: const EdgeInsets.all(AppSpacing.lg),
+                          padding: EdgeInsets.all(
+                            MediaQuery.sizeOf(context).width < 600
+                                ? AppSpacing.md
+                                : AppSpacing.lg,
+                          ),
                           child: Column(
                             crossAxisAlignment: CrossAxisAlignment.stretch,
                             children: <Widget>[
@@ -401,7 +416,9 @@ class _ProfilePageState extends State<ProfilePage> {
                                       controller: _newPassword,
                                       obscureText: true,
                                       decoration: const InputDecoration(
-                                        labelText: 'New password (leave blank to keep)',
+                                        labelText: 'New password',
+                                        helperText: 'Leave blank to keep your password.',
+                                        helperMaxLines: 3,
                                         border: OutlineInputBorder(),
                                       ),
                                       validator: (value) {
@@ -528,14 +545,21 @@ class _ProfilePageState extends State<ProfilePage> {
                                   ListTile(
                                     dense: true,
                                     title: Text(change.field),
-                                    subtitle: Text(
-                                      '${change.oldValue ?? '—'} → ${change.newValue ?? '—'} · ${change.changedBy}',
-                                    ),
-                                    trailing: Text(
-                                      localDateTime(change.changedAt),
-                                      style: Theme.of(context)
-                                          .textTheme
-                                          .bodySmall,
+                                    contentPadding: EdgeInsets.zero,
+                                    subtitle: Column(
+                                      crossAxisAlignment:
+                                          CrossAxisAlignment.start,
+                                      children: [
+                                        Text(
+                                          '${change.oldValue ?? '—'} → ${change.newValue ?? '—'} · ${change.changedBy}',
+                                        ),
+                                        Text(
+                                          localDateTime(change.changedAt),
+                                          style: Theme.of(context)
+                                              .textTheme
+                                              .bodySmall,
+                                        ),
+                                      ],
                                     ),
                                   ),
                             ],

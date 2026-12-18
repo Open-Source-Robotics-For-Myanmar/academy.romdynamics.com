@@ -9,7 +9,14 @@ import 'payment_page.dart';
 import 'widgets.dart';
 
 class CourseDetailPage extends StatelessWidget {
-  const CourseDetailPage({super.key, required this.course});
+  const CourseDetailPage({
+    super.key,
+    required this.course,
+    this.enrolled = false,
+    this.onSubmitted,
+  });
+  final bool enrolled;
+  final VoidCallback? onSubmitted;
 
   final Course course;
 
@@ -56,6 +63,7 @@ class CourseDetailPage extends StatelessWidget {
                             constraints.maxWidth /
                                 AppBreakpoints.readingScale(context) >=
                             AppBreakpoints.tablet;
+                        final feeKey = GlobalKey();
                         final details = Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
@@ -78,15 +86,21 @@ class CourseDetailPage extends StatelessWidget {
                                     ),
                                     label: Text(course.duration),
                                   ),
-                                Chip(
-                                  avatar: Icon(
-                                    course.isClosed
-                                        ? Icons.lock_outline
-                                        : Icons.info_outline,
-                                    size: 18,
+                                if (enrolled)
+                                  const Chip(
+                                    avatar: Icon(Icons.check_circle_outline),
+                                    label: Text('Enrolled'),
+                                  )
+                                else
+                                  Chip(
+                                    avatar: Icon(
+                                      course.isClosed
+                                          ? Icons.lock_outline
+                                          : Icons.info_outline,
+                                      size: 18,
+                                    ),
+                                    label: Text(course.availabilityLabel),
                                   ),
-                                  label: Text(course.availabilityLabel),
-                                ),
                               ],
                             ),
                             const SizedBox(height: 16),
@@ -107,6 +121,19 @@ class CourseDetailPage extends StatelessWidget {
                                 ),
                               ),
                             ],
+                            if (!wide &&
+                                !enrolled &&
+                                (course.modules.isNotEmpty ||
+                                    course.outline.isNotEmpty))
+                              TextButton.icon(
+                                onPressed: () => Scrollable.ensureVisible(
+                                  feeKey.currentContext!,
+                                  duration: AppMotion.duration(context, 300),
+                                  curve: Curves.easeOutCubic,
+                                ),
+                                icon: const Icon(Icons.arrow_downward),
+                                label: const Text('View enrollment options'),
+                              ),
                             if (course.modules.isNotEmpty) ...[
                               const SizedBox(height: 28),
                               Text(
@@ -155,21 +182,12 @@ class CourseDetailPage extends StatelessWidget {
                                 ),
                               ),
                             ],
-                            const SizedBox(height: 28),
-                            Text('Enrollment', style: text.titleLarge),
-                            const SizedBox(height: 8),
-                            Text(
-                              course.isClosed || course.fees.isEmpty
-                                  ? 'Contact admissions for course availability and fees.'
-                                  : 'Select a course fee and sign in to pay. After the academy verifies your transfer, your wallet will show the approved PCD credit.',
-                              style: text.bodyMedium?.copyWith(
-                                color: scheme.onSurfaceVariant,
-                              ),
-                            ),
                           ],
                         );
 
+                        if (enrolled) return details;
                         final sidebar = Card(
+                          key: feeKey,
                           clipBehavior: Clip.antiAlias,
                           shape: RoundedRectangleBorder(
                             borderRadius: BorderRadius.circular(24),
@@ -182,6 +200,18 @@ class CourseDetailPage extends StatelessWidget {
                               crossAxisAlignment: CrossAxisAlignment.start,
                               children: [
                                 Text('Course fee', style: text.titleMedium),
+                                const SizedBox(height: 8),
+                                Text(
+                                  course.isClosed || course.fees.isEmpty
+                                      ? 'Contact admissions for course availability and fees.'
+                                      : auth.isAuthenticated
+                                      ? 'Choose a fee, transfer the payment and submit your receipt.'
+                                      : 'Choose a fee and sign in to submit your payment.',
+                                  style: text.bodyMedium?.copyWith(
+                                    color: scheme.onSurfaceVariant,
+                                  ),
+                                ),
+
                                 const SizedBox(height: 12),
                                 if (course.fees.isEmpty)
                                   Text(
@@ -200,6 +230,7 @@ class CourseDetailPage extends StatelessWidget {
                                           context,
                                           course,
                                           index,
+                                          onSubmitted: onSubmitted,
                                         ),
                                         icon: const Icon(
                                           Icons.shopping_bag_outlined,
@@ -364,10 +395,7 @@ class _OutlineTile extends StatelessWidget {
     final isModule = node.type == 'module';
 
     return Padding(
-      padding: EdgeInsets.only(
-        left: depth * 12.0,
-        bottom: AppSpacing.sm,
-      ),
+      padding: EdgeInsets.only(left: depth == 0 ? 0 : 8, bottom: AppSpacing.sm),
       child: Card(
         elevation: 0,
         color: scheme.surfaceContainerLowest,

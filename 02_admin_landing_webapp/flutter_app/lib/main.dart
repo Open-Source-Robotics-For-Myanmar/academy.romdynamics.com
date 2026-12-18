@@ -29,10 +29,16 @@ class AdminApp extends StatelessWidget {
         useMaterial3: true,
         colorScheme: ColorScheme.fromSeed(seedColor: AdminColors.seed),
         scaffoldBackgroundColor: AdminColors.canvas,
+        materialTapTargetSize: MaterialTapTargetSize.padded,
+        visualDensity: VisualDensity.standard,
+        inputDecorationTheme: const InputDecorationTheme(errorMaxLines: 3),
         appBarTheme: const AppBarTheme(centerTitle: false),
         cardTheme: CardThemeData(
           elevation: 0,
+          color: Colors.white,
+          margin: EdgeInsets.zero,
           shape: RoundedRectangleBorder(
+            side: const BorderSide(color: Color(0xffdde5f0)),
             borderRadius: BorderRadius.circular(AdminSpace.radius),
           ),
         ),
@@ -57,9 +63,7 @@ class _LaunchScreenState extends State<_LaunchScreen> {
   @override
   Widget build(BuildContext context) {
     if (_ready) return _AuthGate(api: widget.api);
-    return ConnectingSplash(
-      onDone: () => setState(() => _ready = true),
-    );
+    return ConnectingSplash(onDone: () => setState(() => _ready = true));
   }
 }
 

@@ -65,12 +65,14 @@ class _BackupsPageState extends State<BackupsPage> {
       if (!mounted) return;
       ScaffoldMessenger.of(context)
         ..hideCurrentSnackBar()
-        ..showSnackBar(SnackBar(
-          content: Text(
-            'Downloaded ${download.name}'
-            '${files.length > 1 ? ' (${files.length} databases)' : ''}',
+        ..showSnackBar(
+          SnackBar(
+            content: Text(
+              'Downloaded ${download.name}'
+              '${files.length > 1 ? ' (${files.length} databases)' : ''}',
+            ),
           ),
-        ));
+        );
     } on ApiException catch (e) {
       if (!mounted) return;
       ScaffoldMessenger.of(context)
@@ -89,8 +91,7 @@ class _BackupsPageState extends State<BackupsPage> {
       if (!mounted) return;
       ScaffoldMessenger.of(context)
         ..hideCurrentSnackBar()
-        ..showSnackBar(
-            SnackBar(content: Text('Downloaded ${download.name}')));
+        ..showSnackBar(SnackBar(content: Text('Downloaded ${download.name}')));
     } on ApiException catch (e) {
       if (!mounted) return;
       ScaffoldMessenger.of(context)
@@ -105,6 +106,7 @@ class _BackupsPageState extends State<BackupsPage> {
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (context) => AlertDialog(
+        scrollable: true,
         title: const Text('Restore database?'),
         content: Text(
           'This replaces all data in the ${file.database} database with '
@@ -131,7 +133,10 @@ class _BackupsPageState extends State<BackupsPage> {
       ScaffoldMessenger.of(context)
         ..hideCurrentSnackBar()
         ..showSnackBar(
-            SnackBar(content: Text('Restored ${file.database} from ${file.name}')));
+          SnackBar(
+            content: Text('Restored ${file.database} from ${file.name}'),
+          ),
+        );
     } on ApiException catch (e) {
       if (!mounted) return;
       ScaffoldMessenger.of(context)
@@ -144,19 +149,15 @@ class _BackupsPageState extends State<BackupsPage> {
 
   @override
   Widget build(BuildContext context) {
-    return SingleChildScrollView(
-      padding: const EdgeInsets.all(AdminSpace.lg),
+    return AdminPage(
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: <Widget>[
           PageHeader(
             title: 'Database backups',
-            subtitle: 'Back up and restore both the student and admin databases.',
-            action: OutlinedButton.icon(
-              onPressed: _load,
-              icon: const Icon(Icons.refresh_outlined),
-              label: const Text('Refresh'),
-            ),
+            subtitle:
+                'Back up and restore both the student and admin databases.',
+            onRefresh: _load,
           ),
           const SizedBox(height: AdminSpace.md),
           Wrap(
@@ -165,7 +166,9 @@ class _BackupsPageState extends State<BackupsPage> {
             children: <Widget>[
               DropdownButton<String>(
                 value: _database,
-                onChanged: (value) => setState(() => _database = value ?? 'student'),
+                onChanged: _working
+                    ? null
+                    : (value) => setState(() => _database = value ?? 'student'),
                 items: <DropdownMenuItem<String>>[
                   for (final name in _databases)
                     DropdownMenuItem(value: name, child: Text(name)),
@@ -180,10 +183,8 @@ class _BackupsPageState extends State<BackupsPage> {
           ),
           const SizedBox(height: AdminSpace.sm),
           const Text(
-            'Backups are stored in the shared phase1_admin_backups volume and '
-            'download as JSON (.json) files. Choosing "all" exports both the '
-            'student and admin databases. A restore overwrites the selected '
-            'database and needs confirmation.',
+            'Choose “all” to download both databases in one JSON file. '
+            'Restoring a backup will replace the selected database.',
             style: TextStyle(fontSize: 12),
           ),
           const SizedBox(height: AdminSpace.lg),
@@ -194,52 +195,61 @@ class _BackupsPageState extends State<BackupsPage> {
             emptyMessage: 'No backups yet. Create the first one above.',
             onRetry: _load,
             child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
               children: <Widget>[
                 for (final file in _files)
                   Padding(
                     padding: const EdgeInsets.only(bottom: AdminSpace.sm),
                     child: AdminCard(
-                      child: Row(
-                        children: <Widget>[
-                          Icon(
-                            file.database == 'admin'
-                                ? Icons.admin_panel_settings_outlined
-                                : Icons.school_outlined,
-                            color: AdminColors.seed,
-                          ),
-                          const SizedBox(width: AdminSpace.md),
-                          Expanded(
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: <Widget>[
-                                Text(file.name,
-                                    style: Theme.of(context).textTheme.bodyLarge),
-                                Text(
-                                  '${file.database} · ${file.size} bytes · ${file.modified}',
-                                  style: Theme.of(context).textTheme.bodySmall,
-                                ),
-                              ],
+                      child: AdminActionRow(
+                        content: Row(
+                          children: <Widget>[
+                            Icon(
+                              file.database == 'admin'
+                                  ? Icons.admin_panel_settings_outlined
+                                  : Icons.school_outlined,
+                              color: AdminColors.seed,
                             ),
-                          ),
-                          Wrap(
-                            spacing: AdminSpace.sm,
-                            runSpacing: AdminSpace.xs,
-                            children: <Widget>[
-                              OutlinedButton.icon(
-                                onPressed:
-                                    _working ? null : () => _download(file),
-                                icon: const Icon(Icons.download_outlined),
-                                label: const Text('Download .json'),
+                            const SizedBox(width: AdminSpace.md),
+                            Expanded(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: <Widget>[
+                                  Text(
+                                    file.name,
+                                    style: Theme.of(context)
+                                        .textTheme
+                                        .bodyLarge,
+                                  ),
+                                  Text(
+                                    '${file.database} · ${file.size} bytes · ${file.modified}',
+                                    style: Theme.of(context)
+                                        .textTheme
+                                        .bodySmall,
+                                  ),
+                                ],
                               ),
-                              OutlinedButton.icon(
-                                onPressed:
-                                    _working ? null : () => _restore(file),
-                                icon: const Icon(Icons.restore_outlined),
-                                label: const Text('Restore'),
-                              ),
-                            ],
-                          ),
-                        ],
+                            ),
+                          ],
+                        ),
+                        actions: Wrap(
+                          spacing: AdminSpace.sm,
+                          runSpacing: AdminSpace.xs,
+                          children: <Widget>[
+                            OutlinedButton.icon(
+                              onPressed: _working
+                                  ? null
+                                  : () => _download(file),
+                              icon: const Icon(Icons.download_outlined),
+                              label: const Text('Download .json'),
+                            ),
+                            OutlinedButton.icon(
+                              onPressed: _working ? null : () => _restore(file),
+                              icon: const Icon(Icons.restore_outlined),
+                              label: const Text('Restore'),
+                            ),
+                          ],
+                        ),
                       ),
                     ),
                   ),

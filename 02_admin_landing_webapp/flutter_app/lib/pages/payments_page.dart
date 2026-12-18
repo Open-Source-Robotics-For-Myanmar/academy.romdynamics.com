@@ -3,12 +3,18 @@ import 'package:flutter/material.dart';
 import '../api_service.dart';
 import '../design_system.dart';
 import '../models.dart';
+import '../time_format.dart';
 import '../widgets.dart';
 
 class PaymentsPage extends StatefulWidget {
   final AdminApiService api;
+  final String initialStatus;
 
-  const PaymentsPage({super.key, required this.api});
+  const PaymentsPage({
+    super.key,
+    required this.api,
+    this.initialStatus = 'all',
+  });
 
   @override
   State<PaymentsPage> createState() => _PaymentsPageState();
@@ -16,6 +22,8 @@ class PaymentsPage extends StatefulWidget {
 
 class _PaymentsPageState extends State<PaymentsPage> {
   List<PaymentRecord> _payments = <PaymentRecord>[];
+  bool _reviewing = false;
+  late String _status = widget.initialStatus;
   bool _busy = true;
   String? _error;
 
@@ -47,6 +55,33 @@ class _PaymentsPageState extends State<PaymentsPage> {
   }
 
   Future<void> _review(PaymentRecord payment, String decision) async {
+    final verb = decision == 'APPROVED' ? 'Approve' : 'Reject';
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        scrollable: true,
+        title: Text('$verb payment?'),
+        content: Text(
+          [
+            payment.user.isEmpty ? payment.id : payment.user,
+            if (payment.course.isNotEmpty) payment.course,
+            '${payment.amount} MMK',
+          ].join('\n'),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(context, true),
+            child: Text(verb),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true || !mounted) return;
+    setState(() => _reviewing = true);
     try {
       await widget.api.reviewPayment(payment.id, decision);
       if (!mounted) return;
@@ -59,94 +94,106 @@ class _PaymentsPageState extends State<PaymentsPage> {
       ScaffoldMessenger.of(context)
         ..hideCurrentSnackBar()
         ..showSnackBar(SnackBar(content: Text(e.message)));
+    } finally {
+      if (mounted) setState(() => _reviewing = false);
     }
   }
 
   @override
   Widget build(BuildContext context) {
-    return SingleChildScrollView(
-      padding: const EdgeInsets.all(AdminSpace.lg),
+    final visible = _payments.where(
+      (p) => _status == 'all' || p.status == _status,
+    );
+    return AdminPage(
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: <Widget>[
           PageHeader(
             title: 'Payments',
-            subtitle: 'Review submitted receipts and wallet credits.',
-            action: OutlinedButton.icon(
-              onPressed: _load,
-              icon: const Icon(Icons.refresh_outlined),
-              label: const Text('Refresh'),
-            ),
+            subtitle: 'Check the student, course and amount before reviewing a payment.',
+            onRefresh: _load,
           ),
-          const SizedBox(height: AdminSpace.lg),
+          const SizedBox(height: AdminSpace.md),
+          Wrap(
+            spacing: AdminSpace.sm,
+            runSpacing: AdminSpace.xs,
+            children: [
+              for (final entry in const {
+                'all': 'All',
+                'PENDING': 'Pending',
+                'APPROVED': 'Approved',
+                'REJECTED': 'Rejected',
+              }.entries)
+                ChoiceChip(
+                  label: Text(entry.value),
+                  selected: _status == entry.key,
+                  onSelected: (_) => setState(() => _status = entry.key),
+                ),
+            ],
+          ),
+          const SizedBox(height: AdminSpace.md),
           StatePane(
             busy: _busy,
             error: _error,
-            empty: _payments.isEmpty,
-            emptyMessage: 'No payments to review.',
+            empty: visible.isEmpty,
+            emptyMessage: 'No payments match this filter.',
             onRetry: _load,
-            child: LayoutBuilder(
-              builder: (context, constraints) {
-                final scale = MediaQuery.textScalerOf(context).scale(1.0);
-                final columns = AdminBreakpoints.columns(
-                  constraints.maxWidth,
-                  scale,
-                );
-                final width =
-                    (constraints.maxWidth - AdminSpace.md * (columns - 1)) /
-                    columns;
-                return Wrap(
-                  spacing: AdminSpace.md,
-                  runSpacing: AdminSpace.md,
-                  children: <Widget>[
-                    for (final payment in _payments)
-                      SizedBox(
-                        width: width.clamp(0.0, 520.0),
-                        child: AdminCard(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
+            child: AdminGrid(
+              children: [
+                for (final payment in visible)
+                  AdminCard(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: <Widget>[
+                        Text(
+                          payment.user.isEmpty ? payment.id : payment.user,
+                          style: Theme.of(context).textTheme.titleMedium,
+                        ),
+                        const SizedBox(height: AdminSpace.xs),
+                        if (payment.course.isNotEmpty) Text(payment.course),
+                        Text(
+                          '${payment.amount} MMK',
+                          style: Theme.of(context).textTheme.titleMedium,
+                        ),
+                        if (payment.submittedAt.isNotEmpty)
+                          Text(
+                            localDateTime(payment.submittedAt),
+                            style: Theme.of(context).textTheme.bodySmall,
+                          ),
+                        const SizedBox(height: AdminSpace.sm),
+                        StatusChip(
+                          label: payment.status,
+                          color: payment.status == 'APPROVED'
+                              ? AdminColors.success
+                              : payment.status == 'REJECTED'
+                              ? AdminColors.danger
+                              : AdminColors.warning,
+                        ),
+                        if (payment.status == 'PENDING') ...[
+                          const Spacer(),
+                          const SizedBox(height: AdminSpace.md),
+                          Wrap(
+                            spacing: AdminSpace.sm,
                             children: <Widget>[
-                              Text(
-                                payment.user.isEmpty
-                                    ? payment.id
-                                    : payment.user,
-                                style: Theme.of(context).textTheme.titleMedium,
+                              FilledButton(
+                                onPressed: _reviewing
+                                    ? null
+                                    : () => _review(payment, 'APPROVED'),
+                                child: const Text('Approve'),
                               ),
-                              const SizedBox(height: AdminSpace.xs),
-                              Text('${payment.amount} MMK'),
-                              const SizedBox(height: AdminSpace.sm),
-                              StatusChip(
-                                label: payment.status,
-                                color: payment.status == 'APPROVED'
-                                    ? AdminColors.success
-                                    : payment.status == 'REJECTED'
-                                    ? AdminColors.danger
-                                    : AdminColors.warning,
+                              OutlinedButton(
+                                onPressed: _reviewing
+                                    ? null
+                                    : () => _review(payment, 'REJECTED'),
+                                child: const Text('Reject'),
                               ),
-                              const SizedBox(height: AdminSpace.md),
-                              if (payment.status == 'PENDING')
-                                Wrap(
-                                  spacing: AdminSpace.sm,
-                                  children: <Widget>[
-                                    FilledButton(
-                                      onPressed: () =>
-                                          _review(payment, 'APPROVED'),
-                                      child: const Text('Approve'),
-                                    ),
-                                    OutlinedButton(
-                                      onPressed: () =>
-                                          _review(payment, 'REJECTED'),
-                                      child: const Text('Reject'),
-                                    ),
-                                  ],
-                                ),
                             ],
                           ),
-                        ),
-                      ),
-                  ],
-                );
-              },
+                        ],
+                      ],
+                    ),
+                  ),
+              ],
             ),
           ),
         ],

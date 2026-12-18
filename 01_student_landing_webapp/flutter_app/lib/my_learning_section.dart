@@ -16,10 +16,12 @@ class MyLearningSection extends StatefulWidget {
     required this.onOwnedSlugs,
     required this.onOwnershipError,
     required this.onBrowse,
+    this.refresh = 0,
   });
 
   final String token;
   final List<Course> courses;
+  final int refresh;
   final ValueChanged<Course> onOpen;
   final ValueChanged<Set<String>> onOwnedSlugs;
   final VoidCallback onOwnershipError;
@@ -41,7 +43,17 @@ class _MyLearningSectionState extends State<MyLearningSection> {
     _load();
   }
 
+  @override
+  void didUpdateWidget(covariant MyLearningSection oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.token != widget.token ||
+        oldWidget.refresh != widget.refresh) {
+      _load();
+    }
+  }
+
   Future<void> _load() async {
+    final request = widget;
     setState(() {
       _busy = true;
       _error = null;
@@ -57,7 +69,11 @@ class _MyLearningSectionState extends State<MyLearningSection> {
       final pending = rawPending is List
           ? rawPending.whereType<Map>().map(Map<String, dynamic>.from).toList()
           : <Map<String, dynamic>>[];
-      if (!mounted) return;
+      if (!mounted ||
+          request.token != widget.token ||
+          request.refresh != widget.refresh) {
+        return;
+      }
       setState(() {
         _items = items;
         _pending = pending;
@@ -70,7 +86,11 @@ class _MyLearningSectionState extends State<MyLearningSection> {
         }..remove(''),
       );
     } on ApiException catch (error) {
-      if (!mounted) return;
+      if (!mounted ||
+          request.token != widget.token ||
+          request.refresh != widget.refresh) {
+        return;
+      }
       setState(() {
         _error = error.message;
         _busy = false;
@@ -109,7 +129,10 @@ class _MyLearningSectionState extends State<MyLearningSection> {
                     ),
                   ),
                 ),
-                if (_items.isNotEmpty)
+                if (_items.isNotEmpty &&
+                    MediaQuery.sizeOf(context).width /
+                            AppBreakpoints.readingScale(context) >=
+                        480)
                   Chip(
                     label: Text('${_items.length}'),
                     visualDensity: VisualDensity.compact,
@@ -175,16 +198,22 @@ class _MyLearningSectionState extends State<MyLearningSection> {
               if (_items.isNotEmpty)
                 LayoutBuilder(
                   builder: (context, constraints) {
-                    final width = constraints.maxWidth / 2;
+                    final columns =
+                        ((constraints.maxWidth + 16) /
+                                (340 * AppBreakpoints.readingScale(context) +
+                                    16))
+                            .floor()
+                            .clamp(1, 3);
                     return Wrap(
                       spacing: AppSpacing.md,
                       runSpacing: AppSpacing.md,
                       children: [
                         for (final item in _items)
                           SizedBox(
-                            width: constraints.maxWidth < 620
-                                ? constraints.maxWidth
-                                : width - AppSpacing.sm,
+                            width:
+                                (constraints.maxWidth -
+                                    AppSpacing.md * (columns - 1)) /
+                                columns,
                             child: Card(
                               clipBehavior: Clip.antiAlias,
                               child: ListTile(
@@ -198,16 +227,12 @@ class _MyLearningSectionState extends State<MyLearningSection> {
                                 ),
                                 title: Text(
                                   item['title']?.toString() ?? 'Course',
-                                  maxLines: 2,
-                                  overflow: TextOverflow.ellipsis,
                                 ),
                                 subtitle: Padding(
                                   padding: const EdgeInsets.only(top: 5),
                                   child: Text(
                                     '${item['total_videos'] ?? 0} lessons · Approved'
                                     '${item['approved_at'] == null ? '' : ' · ${localDateTime(item['approved_at'])}'}',
-                                    maxLines: 2,
-                                    overflow: TextOverflow.ellipsis,
                                   ),
                                 ),
                                 trailing: const Icon(
@@ -219,9 +244,16 @@ class _MyLearningSectionState extends State<MyLearningSection> {
                                   for (final course in widget.courses) {
                                     if (course.slug == slug) {
                                       widget.onOpen(course);
-                                      break;
+                                      return;
                                     }
                                   }
+                                  ScaffoldMessenger.of(context).showSnackBar(
+                                    const SnackBar(
+                                      content: Text(
+                                        'Course details are unavailable. Try again later.',
+                                      ),
+                                    ),
+                                  );
                                 },
                               ),
                             ),
@@ -253,7 +285,12 @@ class _MyLearningSectionState extends State<MyLearningSection> {
 }
 
 class StudentNotificationsButton extends StatefulWidget {
-  const StudentNotificationsButton({super.key, required this.token});
+  const StudentNotificationsButton({
+    super.key,
+    required this.token,
+    required this.onUpdate,
+  });
+  final VoidCallback onUpdate;
 
   final String token;
 
@@ -269,6 +306,7 @@ class _StudentNotificationsButtonState
   int _unread = 0;
   bool _firstLoad = true;
   bool _popupOpen = false;
+  bool _inboxOpen = false;
 
   @override
   void initState() {
@@ -320,7 +358,12 @@ class _StudentNotificationsButtonState
             : unread.length;
         _firstLoad = false;
       });
-      if (newNotice != null) _showPopup(newNotice);
+      if (newNotice != null) {
+        widget.onUpdate();
+        if (!_inboxOpen && ModalRoute.isCurrentOf(context) == true) {
+          _showPopup(newNotice);
+        }
+      }
     } on ApiException {
       // Notification polling is best-effort; do not interrupt course browsing.
     }
@@ -332,6 +375,7 @@ class _StudentNotificationsButtonState
     await showDialog<void>(
       context: context,
       builder: (context) => AlertDialog(
+        scrollable: true,
         icon: const Icon(Icons.notifications_active_outlined),
         title: Text(item['title']?.toString() ?? 'Payment update'),
         content: Text(item['message']?.toString() ?? ''),
@@ -368,67 +412,80 @@ class _StudentNotificationsButtonState
   }
 
   Future<void> _openInbox() async {
+    if (_inboxOpen) return;
+    _inboxOpen = true;
     await _refresh();
     if (!mounted) return;
     await showDialog<void>(
       context: context,
-      builder: (context) => AlertDialog(
-        title: Row(
-          children: [
-            const Expanded(child: Text('Notifications')),
-            if (_unread > 0)
-              TextButton(
-                onPressed: () async {
-                  try {
-                    await PortalApi(widget.token).request(
-                      '/wallet/notifications/read-all',
-                      method: 'POST',
-                      body: const {},
-                    );
-                    await _refresh();
-                  } on ApiException {
-                    // Keep the existing unread count.
-                  }
-                },
-                child: const Text('Mark all read'),
-              ),
+      builder: (context) => StatefulBuilder(
+        builder: (context, updateDialog) => AlertDialog(
+          insetPadding: const EdgeInsets.symmetric(
+            horizontal: 16,
+            vertical: 12,
+          ),
+          scrollable: true,
+          title: const Text('Notifications'),
+          content: SizedBox(
+            width: 420,
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                if (_unread > 0)
+                  Align(
+                    alignment: Alignment.centerLeft,
+                    child: TextButton(
+                      onPressed: () async {
+                        try {
+                          await PortalApi(widget.token).request(
+                            '/wallet/notifications/read-all',
+                            method: 'POST',
+                            body: const {},
+                          );
+                          if (!mounted) return;
+                          await _refresh();
+                          if (context.mounted) updateDialog(() {});
+                        } on ApiException {
+                          // Keep the existing unread count.
+                        }
+                      },
+                      child: const Text('Mark all read'),
+                    ),
+                  ),
+                if (_items.isEmpty) const Text('No notifications yet.'),
+                for (final item in _items)
+                  ListTile(
+                    contentPadding: EdgeInsets.zero,
+                    leading: Icon(
+                      item['read_at'] == null
+                          ? Icons.notifications_active_outlined
+                          : Icons.notifications_none_outlined,
+                    ),
+                    title: Text(item['title']?.toString() ?? ''),
+                    subtitle: Text(
+                      '${item['message'] ?? ''}\n${localDateTime(item['created_at'])}',
+                    ),
+                    onTap: item['read_at'] == null
+                        ? () async {
+                            await _markRead(item['id']?.toString() ?? '');
+                            if (context.mounted) updateDialog(() {});
+                          }
+                        : null,
+                  ),
+              ],
+            ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(context),
+              child: const Text('Close'),
+            ),
           ],
         ),
-        content: SizedBox(
-          width: 420,
-          child: _items.isEmpty
-              ? const Text('No notifications yet.')
-              : ListView(
-                  shrinkWrap: true,
-                  children: [
-                    for (final item in _items)
-                      ListTile(
-                        leading: Icon(
-                          item['read_at'] == null
-                              ? Icons.notifications_active_outlined
-                              : Icons.notifications_none_outlined,
-                        ),
-                        title: Text(item['title']?.toString() ?? ''),
-                        subtitle: Text(
-                          '${item['message'] ?? ''}\n${localDateTime(item['created_at'])}',
-                        ),
-                        isThreeLine: true,
-                        onTap: item['read_at'] == null
-                            ? () => _markRead(item['id']?.toString() ?? '')
-                            : null,
-                      ),
-                  ],
-                ),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(context),
-            child: const Text('Close'),
-          ),
-        ],
       ),
     );
-    if (mounted) await _refresh();
+    _inboxOpen = false;
   }
 
   @override

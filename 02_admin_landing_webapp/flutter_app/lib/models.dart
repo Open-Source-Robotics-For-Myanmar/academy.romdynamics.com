@@ -30,10 +30,14 @@ class AdminSummary {
     if (json is! Map) return const AdminSummary();
     return AdminSummary(
       users: _number(json['users'] ?? json['total_users']),
-      activeUsers: _number(json['active_users']),
-      lockedUsers: _number(json['locked_users']),
-      pendingPayments: _number(json['pending_payments']),
-      approvedPayments: _number(json['approved_payments']),
+      activeUsers: _number(json['activeUsers'] ?? json['active_users']),
+      lockedUsers: _number(json['lockedUsers'] ?? json['locked_users']),
+      pendingPayments: _number(
+        json['pendingPayments'] ?? json['pending_payments'],
+      ),
+      approvedPayments: _number(
+        json['approvedPayments'] ?? json['approved_payments'],
+      ),
       activeSessions: _number(
         json['activeSessions'] ?? json['active_sessions'],
       ),
@@ -77,6 +81,7 @@ class PaymentRecord {
   final String amount;
   final String status;
   final String submittedAt;
+  final String course;
 
   const PaymentRecord({
     required this.id,
@@ -84,16 +89,22 @@ class PaymentRecord {
     required this.amount,
     required this.status,
     required this.submittedAt,
+    this.course = '',
   });
 
   factory PaymentRecord.fromJson(dynamic json) {
     final map = json is Map ? json : <dynamic, dynamic>{};
     return PaymentRecord(
       id: _text(map['id']),
-      user: _text(map['email'] ?? map['user_email'] ?? map['user_id']),
+      course: _text(map['course'] ?? map['course_title']),
+      user: _text(
+        map['user'] ?? map['email'] ?? map['user_email'] ?? map['user_id'],
+      ),
       amount: _text(map['amount_mmk'] ?? map['amount']),
       status: _text(map['status']).isEmpty ? 'PENDING' : _text(map['status']),
-      submittedAt: _text(map['submitted_at'] ?? map['created_at']),
+      submittedAt: _text(
+        map['submittedAt'] ?? map['submitted_at'] ?? map['created_at'],
+      ),
     );
   }
 }

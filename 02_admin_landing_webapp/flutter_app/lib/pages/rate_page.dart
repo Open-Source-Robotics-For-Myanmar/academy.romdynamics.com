@@ -83,19 +83,15 @@ class _RatePageState extends State<RatePage> {
 
   @override
   Widget build(BuildContext context) {
-    return SingleChildScrollView(
-      padding: const EdgeInsets.all(AdminSpace.lg),
+    return AdminPage(
+      maxWidth: 640,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: <Widget>[
           PageHeader(
             title: 'Premium Credit Dingar rate',
             subtitle: 'Set how many MMK one PCD is worth.',
-            action: OutlinedButton.icon(
-              onPressed: _load,
-              icon: const Icon(Icons.refresh_outlined),
-              label: const Text('Refresh'),
-            ),
+            onRefresh: _load,
           ),
           const SizedBox(height: AdminSpace.lg),
           StatePane(
@@ -117,9 +113,13 @@ class _RatePageState extends State<RatePage> {
                     const SizedBox(height: AdminSpace.md),
                     TextField(
                       controller: _value,
-                      keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                      keyboardType: const TextInputType.numberWithOptions(
+                        decimal: true,
+                      ),
                       inputFormatters: <TextInputFormatter>[
-                        FilteringTextInputFormatter.allow(RegExp(r'^\d*\.?\d{0,4}')),
+                        FilteringTextInputFormatter.allow(
+                          RegExp(r'^\d*\.?\d{0,4}'),
+                        ),
                       ],
                       decoration: const InputDecoration(
                         labelText: 'MMK per PCD',
@@ -131,12 +131,6 @@ class _RatePageState extends State<RatePage> {
                     FilledButton(
                       onPressed: _saving ? null : _save,
                       child: Text(_saving ? 'Saving…' : 'Save rate'),
-                    ),
-                    const SizedBox(height: AdminSpace.sm),
-                    const Text(
-                      'Saving goes through /api/pcd/rate and needs the '
-                      'dedicated admin token from 11_admin_authentication.',
-                      style: TextStyle(fontSize: 12),
                     ),
                   ],
                 ),

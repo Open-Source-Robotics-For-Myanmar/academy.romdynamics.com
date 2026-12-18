@@ -14,11 +14,13 @@ import 'widgets.dart';
 Future<void> startPayment(
   BuildContext context,
   Course course,
-  int index,
-) async {
+  int index, {
+  VoidCallback? onSubmitted,
+}) async {
   final auth = AuthScope.of(context);
   if (!auth.isAuthenticated) await Navigator.pushNamed(context, '/sign-in');
   if (!context.mounted || !auth.isAuthenticated) return;
+  bool submitted = false;
   await Navigator.push(
     context,
     MaterialPageRoute<void>(
@@ -26,9 +28,16 @@ Future<void> startPayment(
         course: course,
         index: index,
         api: PortalApi(auth.accessToken!),
+        onSubmitted: () {
+          submitted = true;
+          onSubmitted?.call();
+        },
       ),
     ),
   );
+  if (submitted && context.mounted && ModalRoute.isCurrentOf(context) == true) {
+    Navigator.of(context).popUntil((route) => route.isFirst);
+  }
 }
 
 class _PaymentPage extends StatefulWidget {
@@ -36,10 +45,12 @@ class _PaymentPage extends StatefulWidget {
     required this.course,
     required this.index,
     required this.api,
+    required this.onSubmitted,
   });
   final Course course;
   final int index;
   final PortalApi api;
+  final VoidCallback onSubmitted;
   @override
   State<_PaymentPage> createState() => _PaymentPageState();
 }
@@ -124,6 +135,7 @@ class _PaymentPageState extends State<_PaymentPage> {
           'screenshot': base64Encode(_proof!),
         },
       );
+      widget.onSubmitted();
       if (mounted) setState(() => _sent = true);
     } catch (e) {
       if (mounted) setState(() => _error = e.toString());
@@ -192,8 +204,9 @@ class _PaymentPageState extends State<_PaymentPage> {
                                 textAlign: TextAlign.center,
                               ),
                               FilledButton(
-                                onPressed: () => Navigator.of(context)
-                                    .popUntil((route) => route.isFirst),
+                                onPressed: () =>
+                                    Navigator.of(context)
+                                        .popUntil((route) => route.isFirst),
                                 child: const Text('Return to dashboard'),
                               ),
                             ],

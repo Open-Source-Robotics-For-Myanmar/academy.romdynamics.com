@@ -8,6 +8,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:romdynamics_landing/api_service.dart';
 import 'package:romdynamics_landing/auth_controller.dart';
 import 'package:romdynamics_landing/home_page.dart';
+import 'package:romdynamics_landing/profile_page.dart';
 import 'package:romdynamics_landing/design_system.dart';
 import 'package:romdynamics_landing/course_detail_page.dart';
 import 'package:romdynamics_landing/models.dart';
@@ -804,4 +805,125 @@ void main() {
       );
     },
   );
+
+  for (final (size, scale) in [
+    (const Size(320, 568), 1.0),
+    (const Size(360, 480), 2.0),
+    (const Size(820, 1024), 1.0),
+    (const Size(1280, 460), 1.0),
+  ]) {
+    testWidgets('Signed-in navigation, inbox and purchases at $size × $scale', (
+      tester,
+    ) async {
+      tester.view.devicePixelRatio = 1;
+      tester.view.physicalSize = size;
+      addTearDown(tester.view.reset);
+      SharedPreferences.setMockInitialValues({});
+      final auth = AuthController(_FakeAuthService());
+      await auth.signIn(email: 'test@example.com', password: 'test');
+      var read = false;
+      await http.runWithClient(
+        () async {
+          await tester.pumpWidget(
+            AuthScope(
+              controller: auth,
+              child: MaterialApp(
+                theme: AppTheme.light(),
+                builder: (context, child) => MediaQuery(
+                  data: MediaQuery.of(context)
+                      .copyWith(textScaler: TextScaler.linear(scale)),
+                  child: child!,
+                ),
+                home: HomePage(
+                  coursesService: _FakeCourseService(_catalogCourses()),
+                ),
+                routes: {'/profile': (context) => const ProfilePage()},
+              ),
+            ),
+          );
+          await tester.pumpAndSettle();
+          expect(
+            find.text('Learn by building the machines of tomorrow.'),
+            findsNothing,
+          );
+          expect(find.text('100.025 PCD'), findsOneWidget);
+          expect(find.byType(CourseCover), findsOneWidget);
+          expect(find.text('Payment in review'), findsOneWidget);
+          final inbox = find.byTooltip('1 unread notifications');
+          final pos = tester.getCenter(inbox);
+          Future<void> tap(Finder finder) async {
+            await tester.ensureVisible(finder);
+            await tester.pumpAndSettle();
+            await tester.tap(finder);
+            await tester.pumpAndSettle();
+            expect(tester.takeException(), isNull);
+          }
+
+          await tap(find.text('Recent wallet activity'));
+          expect(find.text('+100.025 PCD'), findsOneWidget);
+          await tap(find.text('AI Crash Course'));
+          expect(find.text('Enrolled'), findsOneWidget);
+          expect(find.text('Buy course'), findsNothing);
+          await tap(find.byTooltip('Back to courses'));
+          await tester.pumpAndSettle();
+          expect(tester.getCenter(inbox), pos);
+          await tap(inbox);
+          await tap(find.text('Mark all read'));
+          expect(find.text('Mark all read'), findsNothing);
+          await tap(find.text('Close'));
+          await tap(find.byTooltip('Profile: Test User'));
+          expect(find.text('Username'), findsOneWidget);
+          await tap(find.widgetWithText(OutlinedButton, 'Delete account'));
+          tester.view.viewInsets = FakeViewPadding(bottom: size.height * 0.4);
+          await tester.pumpAndSettle();
+          expect(tester.takeException(), isNull);
+          await tap(find.text('Cancel'));
+          await tester.pumpWidget(const SizedBox.shrink());
+        },
+        () => MockClient((request) async {
+          final path = request.url.path;
+          if (path.endsWith('read-all')) read = true;
+          final data = switch (path) {
+            '/api/wallet/' => {
+              'balance': 100.025,
+              'transactions': [
+                {
+                  'course_title': 'Previous course',
+                  'status': 'APPROVED',
+                  'credited': 100.025,
+                },
+              ],
+            },
+            '/api/pcd/rate' => {
+              'rate': {'mmk_per_pcd': 5000},
+            },
+            '/api/wallet/learning' => {
+              'items': [
+                {'slug': 'ai-crash-course', 'title': 'AI Crash Course'},
+              ],
+              'pending': [
+                {
+                  'slug': 'robotics-engineering',
+                  'title': 'Robotics Engineering',
+                },
+              ],
+            },
+            '/api/wallet/notifications' => {
+              'items': [
+                {
+                  'title': 'Payment update',
+                  'message': 'Your payment has been approved.',
+                  'id': '1',
+                  if (read) 'read_at': '2026-12-01',
+                },
+              ],
+            },
+            '/api/auth/profile' => auth.user!.toJson(),
+            _ => {'items': []},
+          };
+          return http.Response(jsonEncode(data), 200);
+        }),
+      );
+    });
+  }
 }

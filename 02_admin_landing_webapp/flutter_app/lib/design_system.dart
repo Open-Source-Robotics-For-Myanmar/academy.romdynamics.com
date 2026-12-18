@@ -22,6 +22,9 @@ class AdminSpace {
 /// Constraint-driven navigation thresholds. The text scale is applied so that
 /// enlarged text raises the width at which the persistent rail appears.
 class AdminBreakpoints {
+  static double scale(BuildContext context) =>
+      (MediaQuery.textScalerOf(context).scale(16) / 16).clamp(1, 2);
+
   static const double persistentNav = 1000;
 
   static bool usePersistentNav(double width, double textScale) =>

@@ -116,6 +116,8 @@ abstract final class AppTheme {
       borderRadius: BorderRadius.circular(AppRadii.sm),
     );
     return baseTheme.copyWith(
+      visualDensity: VisualDensity.standard,
+      materialTapTargetSize: MaterialTapTargetSize.padded,
       filledButtonTheme: FilledButtonThemeData(
         style: FilledButton.styleFrom(
           shape: shape,

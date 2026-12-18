@@ -22,6 +22,15 @@ class AdminShell extends StatefulWidget {
 
 class _AdminShellState extends State<AdminShell> {
   int _selected = 0;
+  String _filter = 'all';
+
+  void _navigate(int index, [String filter = 'all']) {
+    if (index == _selected) return;
+    setState(() {
+      _selected = index;
+      _filter = filter;
+    });
+  }
 
   static const _titles = <String>[
     'Overview',
@@ -47,24 +56,31 @@ class _AdminShellState extends State<AdminShell> {
   Widget build(BuildContext context) {
     return LayoutBuilder(
       builder: (context, constraints) {
-        final scale = MediaQuery.textScalerOf(context).scale(1.0);
-        final persistent = AdminBreakpoints.usePersistentNav(
+        final scale = AdminBreakpoints.scale(context);
+        final extended = AdminBreakpoints.usePersistentNav(
           constraints.maxWidth,
           scale,
         );
 
+        final persistent = constraints.maxWidth / scale >= 720;
+        final navWidth = extended ? AdminSpace.navWidth * scale : 80.0;
         final destinations = <NavigationRailDestination>[
           for (var i = 0; i < _titles.length; i++)
             NavigationRailDestination(
-              icon: Icon(_icons[i]),
-              selectedIcon: Icon(_icons[i], color: AdminColors.seed),
+              icon: Tooltip(message: _titles[i], child: Icon(_icons[i])),
               label: Text(_titles[i]),
             ),
         ];
 
         return Scaffold(
           appBar: AppBar(
-            title: Text('ROM Dynamics · ${_titles[_selected]}'),
+            title: Text(
+              constraints.maxWidth / scale >= 440
+                  ? 'ROM Dynamics · Admin'
+                  : 'Admin',
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+            ),
             actions: <Widget>[
               IconButton(
                 tooltip: 'Sign out',
@@ -75,45 +91,53 @@ class _AdminShellState extends State<AdminShell> {
             ],
           ),
           drawer: persistent ? null : Drawer(child: _drawer()),
-          body: Row(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: <Widget>[
-              if (persistent)
-                SizedBox(
-                  width: AdminSpace.navWidth,
-                  child: SafeArea(
+          body: SafeArea(
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: <Widget>[
+                if (persistent)
+                  SizedBox(
+                    width: navWidth,
                     child: NavigationRail(
-                      extended: true,
+                      key: ValueKey(extended),
+                      scrollable: true,
+                      minExtendedWidth: navWidth,
+                      extended: extended,
                       selectedIndex: _selected,
-                      onDestinationSelected: (index) =>
-                          setState(() => _selected = index),
+                      onDestinationSelected: _navigate,
                       destinations: destinations,
                     ),
                   ),
-                ),
-              if (persistent) const VerticalDivider(width: 1),
-              Expanded(
-                child: AnimatedSwitcher(
-                  duration: const Duration(milliseconds: 220),
-                  switchInCurve: Curves.easeOutCubic,
-                  switchOutCurve: Curves.easeInCubic,
-                  transitionBuilder: (child, animation) => FadeTransition(
-                    opacity: animation,
-                    child: SlideTransition(
-                      position: Tween<Offset>(
-                        begin: const Offset(0.015, 0),
-                        end: Offset.zero,
-                      ).animate(animation),
-                      child: child,
+                if (persistent) const VerticalDivider(width: 1),
+                Expanded(
+                  child: AnimatedSwitcher(
+                    layoutBuilder: (child, previous) => Stack(
+                      fit: StackFit.expand,
+                      children: [...previous, ?child],
+                    ),
+                    duration: MediaQuery.disableAnimationsOf(context)
+                        ? Duration.zero
+                        : const Duration(milliseconds: 220),
+                    switchInCurve: Curves.easeOutCubic,
+                    switchOutCurve: Curves.easeInCubic,
+                    transitionBuilder: (child, animation) => FadeTransition(
+                      opacity: animation,
+                      child: SlideTransition(
+                        position: Tween<Offset>(
+                          begin: const Offset(0.015, 0),
+                          end: Offset.zero,
+                        ).animate(animation),
+                        child: child,
+                      ),
+                    ),
+                    child: KeyedSubtree(
+                      key: ValueKey<int>(_selected),
+                      child: _page(),
                     ),
                   ),
-                  child: KeyedSubtree(
-                    key: ValueKey<int>(_selected),
-                    child: _page(),
-                  ),
                 ),
-              ),
-            ],
+              ],
+            ),
           ),
         );
       },
@@ -141,7 +165,7 @@ class _AdminShellState extends State<AdminShell> {
                 title: Text(_titles[index]),
                 selected: _selected == index,
                 onTap: () {
-                  setState(() => _selected = index);
+                  _navigate(index);
                   Navigator.of(context).pop();
                 },
               ),
@@ -155,9 +179,9 @@ class _AdminShellState extends State<AdminShell> {
   Widget _page() {
     switch (_selected) {
       case 1:
-        return UsersPage(api: widget.api);
+        return UsersPage(api: widget.api, initialStatus: _filter);
       case 2:
-        return PaymentsPage(api: widget.api);
+        return PaymentsPage(api: widget.api, initialStatus: _filter);
       case 3:
         return RatePage(api: widget.api);
       case 4:
@@ -168,10 +192,7 @@ class _AdminShellState extends State<AdminShell> {
         return OutlinesPage(api: widget.api);
       case 0:
       default:
-        return DashboardPage(
-          api: widget.api,
-          onNavigate: (index) => setState(() => _selected = index),
-        );
+        return DashboardPage(api: widget.api, onNavigate: _navigate);
     }
   }
 }
