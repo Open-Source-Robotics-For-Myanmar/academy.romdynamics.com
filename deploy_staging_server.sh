@@ -110,7 +110,7 @@ ensure_admin_db() {
 copy_db() {
     local network="$1" src="$2" dst="$3" user="$4" password="$5" db="$6"
     "${DOCKER[@]}" run --rm -i --network "$network" \
-        romrobotics/academy:01_mongo_database mongosh --quiet <<JS
+        romrobotics/academy:01_mongo_database mongosh --nodb --quiet <<JS
 const source = connect("mongodb://${user}:${password}@${src}:27017/${db}?authSource=admin");
 const target = connect("mongodb://${user}:${password}@${dst}:27017/${db}?authSource=admin");
 let total = 0;
