@@ -1,16 +1,48 @@
 import logging
 import os
+from contextlib import asynccontextmanager
 from decimal import Decimal
 
 import httpx
 from fastapi import Depends, FastAPI, Header, HTTPException
 from pydantic import BaseModel, Field
-from pymongo.errors import PyMongoError
+from pymongo.errors import DuplicateKeyError, PyMongoError
 
 from db import get_db, next_id, utcnow
 
 
-app = FastAPI(title="Student portal · pcd", root_path="/api/pcd")
+@asynccontextmanager
+async def lifespan(_: FastAPI):
+    db = get_db()
+    rates = db["wallet_rates"]
+    rates.create_index("id", unique=True)
+    latest = rates.find_one(sort=[("id", -1)])
+    if latest is None:
+        rate_id = next_id(db, "wallet_rates")
+        try:
+            rates.insert_one({
+                "id": rate_id,
+                "mmk_per_pcd": 5000.0,
+                "set_by": None,
+                "created_at": utcnow(),
+            })
+        except DuplicateKeyError:
+            # Another service replica initialized the default concurrently.
+            pass
+    else:
+        db["counters"].update_one(
+            {"_id": "wallet_rates"},
+            {"$max": {"seq": int(latest["id"])}},
+            upsert=True,
+        )
+    yield
+
+
+app = FastAPI(
+    title="Student portal · pcd",
+    root_path="/api/pcd",
+    lifespan=lifespan,
+)
 
 
 # --- shared authentication dependencies (kept local so each service owns its app) ---

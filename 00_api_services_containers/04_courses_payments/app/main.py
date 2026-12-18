@@ -25,7 +25,9 @@ async def lifespan(_: FastAPI):
     db["course_payments"].create_index(
         "transaction_id",
         unique=True,
-        partialFilterExpression={"transaction_id": {"$exists": True}},
+        # Draft rows have transaction_id=None; only submitted identifiers
+        # participate in the unique index.
+        partialFilterExpression={"transaction_id": {"$type": "string"}},
     )
     yield
 

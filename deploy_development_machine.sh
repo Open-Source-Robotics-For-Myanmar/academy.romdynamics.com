@@ -29,8 +29,8 @@ fi
 
 echo "==> Building images and starting the stack"
 if "${DC[@]}" up --help 2>/dev/null | grep -q -- '--wait'; then
-    "${DC[@]}" up -d --build --wait --wait-timeout 180
+    "${DC[@]}" up -d --build --wait --wait-timeout 180 --remove-orphans
 else
-    "${DC[@]}" up -d --build
+    "${DC[@]}" up -d --build --remove-orphans
 fi
 "${DC[@]}" ps

@@ -15,6 +15,7 @@ import re
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Literal
+from uuid import uuid4
 
 import httpx
 from bson import json_util
@@ -23,6 +24,12 @@ from fastapi.responses import Response
 from pydantic import BaseModel, Field
 
 from db import get_db, next_id, utcnow
+from seed_courses import (
+    COURSE_FOLDERS,
+    build_documents,
+    parse_course_markdown,
+    seed_courses,
+)
 
 app = FastAPI(title="Admin management API", root_path="/api/admin")
 
@@ -51,6 +58,14 @@ class RestoreRequest(BaseModel):
 class OutlineUpdate(BaseModel):
     outline: dict[str, Any]
 
+
+class CourseMarkdownCreate(BaseModel):
+    course_type: Literal["course", "diploma"]
+    markdown: str = Field(min_length=30, max_length=500_000)
+
+
+class CourseMarkdownUpdate(BaseModel):
+    markdown: str = Field(min_length=30, max_length=500_000)
 
 def require_admin(authorization: str | None = Header(None)) -> dict:
     """Reuse the portal admin token until 11_admin_authentication lands."""
@@ -92,7 +107,9 @@ def _ensure_indexes(db) -> None:
         db["course_payments"].create_index(
             "transaction_id",
             unique=True,
-            partialFilterExpression={"transaction_id": {"$exists": True}},
+            # DRAFT payment documents have transaction_id=None. Only
+            # submitted transaction identifiers should enter this index.
+            partialFilterExpression={"transaction_id": {"$type": "string"}},
         )
         db["auth_sessions"].create_index([("user_id", 1), ("expires_at", -1)])
         db["login_history"].create_index([("user_id", 1), ("created_at", -1)])
@@ -245,12 +262,11 @@ def export_backup(
     return json_response(content, f"{database}-backup-{stamp}.json")
 
 
-@app.get("/backups/{name}/sql")
-def download_backup_sql(name: str, _admin=Depends(require_admin)):
+@app.get("/backups/{name}/json")
+def download_backup_json(name: str, _admin=Depends(require_admin)):
     """Download a stored JSON backup.
 
-    The ``/sql`` path is kept verbatim for the existing Flutter client; the
-    payload is now Extended JSON with a ``.json`` filename.
+    The payload uses Extended JSON with a ``.json`` filename.
     """
     path = backup_path(name)
     return json_response(path.read_bytes(), f"{path.stem}.json")
@@ -296,7 +312,7 @@ def restore_backup(
 
 
 # ---------------------------------------------------------------------------
-# Course outline management (student portal database)
+# Course Markdown source and outline management
 # ---------------------------------------------------------------------------
 
 
@@ -319,10 +335,149 @@ def count_outline_videos(nodes: list) -> int:
     return total
 
 
+COURSE_DATA_DIR = Path(os.getenv("COURSE_DATA_DIR", "/course_data"))
+COURSE_TYPE_TO_FOLDER = {kind: folder for folder, kind in COURSE_FOLDERS.items()}
+
+
+def _course_markdown_path(source_file: str) -> Path:
+    parts = Path(source_file).parts
+    if len(parts) != 2 or parts[0] not in COURSE_FOLDERS or not parts[1].endswith(".md"):
+        raise HTTPException(500, "Course Markdown path is invalid.")
+    return COURSE_DATA_DIR / parts[0] / parts[1]
+
+
+def _write_course_markdown(
+    markdown: str,
+    folder: str,
+    *,
+    expected_slug: str | None = None,
+) -> dict:
+    db = student_db()
+    try:
+        parsed = parse_course_markdown(markdown, folder, "course.md")
+    except (ValueError, TypeError) as exc:
+        raise HTTPException(422, str(exc))
+
+    slug = parsed["slug"]
+    course_id = parsed["data"]["course_id"]
+    existing_by_slug = db["courses"].find_one({"slug": slug})
+    existing_by_id = db["courses"].find_one({"data.course_id": course_id})
+
+    if expected_slug is not None:
+        if slug != expected_slug:
+            raise HTTPException(400, "A course edit cannot change its slug.")
+        if existing_by_slug is None:
+            raise HTTPException(404, "Course not found.")
+        old_data = existing_by_slug.get("data") or {}
+        if old_data.get("course_id") != course_id:
+            raise HTTPException(400, "A course edit cannot change its course_id.")
+        source_file = old_data.get("source_file", "")
+        path = _course_markdown_path(source_file)
+        folder = path.parent.name
+        filename = path.name
+    else:
+        if existing_by_slug or existing_by_id:
+            raise HTTPException(409, "A course with this slug or course_id already exists.")
+        filename = f"{course_id}_{slug}.md"
+        path = COURSE_DATA_DIR / folder / filename
+        if path.exists():
+            raise HTTPException(409, "That course Markdown file already exists.")
+
+    # Re-parse with the real filename so the Mongo document stores its source.
+    try:
+        parsed = parse_course_markdown(markdown, folder, filename)
+    except (ValueError, TypeError) as exc:
+        raise HTTPException(422, str(exc))
+
+    path.parent.mkdir(parents=True, exist_ok=True)
+    previous = path.read_text(encoding="utf-8") if path.is_file() else None
+    temporary = path.with_name(f".{path.name}.{uuid4().hex}.tmp")
+    temporary.write_text(markdown, encoding="utf-8")
+    os.replace(temporary, path)
+    try:
+        seed_courses(db)
+    except Exception as exc:
+        if previous is None:
+            path.unlink(missing_ok=True)
+        else:
+            path.write_text(previous, encoding="utf-8")
+        raise HTTPException(422, f"Could not seed course Markdown: {exc}")
+
+    return {
+        "ok": True,
+        "slug": slug,
+        "course_id": course_id,
+        "source_file": f"{folder}/{filename}",
+        "total_videos": parsed["data"]["outline"]["total_videos"],
+    }
+
+
+def _render_outline(nodes: list[dict], level: int = 3) -> list[str]:
+    lines: list[str] = []
+    for node in nodes:
+        if not isinstance(node, dict):
+            continue
+        heading = "#" * min(6, level) + " " + str(node.get("title", "Section"))
+        lines.extend(["", heading, ""])
+        videos = node.get("videos")
+        if isinstance(videos, list):
+            lines.extend(f"{index}. `{video}`" for index, video in enumerate(videos, 1))
+            if videos:
+                lines.append("")
+        children = node.get("children")
+        if isinstance(children, list):
+            lines.extend(_render_outline(children, level + 1))
+    return lines
+
+
+@app.get("/courses/template")
+def course_markdown_template(
+    course_type: Literal["course", "diploma"] = Query("course"),
+    _admin=Depends(require_admin),
+):
+    ids = [
+        int(document["data"]["course_id"])
+        for document in build_documents(COURSE_DATA_DIR)
+    ]
+    rows = student_db()["courses"].find({}, {"data.course_id": 1})
+    for row in rows:
+        value = (row.get("data") or {}).get("course_id", "")
+        if str(value).isdigit():
+            ids.append(int(value))
+    next_id = max(ids, default=0) + 1
+    course_id = f"{next_id:03d}"
+    markdown = f'''---
+course_id: "{course_id}"
+slug: new-course-{course_id}
+title: New course title
+category: ""
+duration: ""
+summary: ""
+availability: contact_to_confirm
+fees: []
+---
+
+### Section 1
+
+#### Subsection
+
+1. `video-filename.mp4`
+'''
+    return {"course_type": course_type, "markdown": markdown}
+
+
+@app.post("/courses", status_code=201)
+def create_course_markdown(
+    payload: CourseMarkdownCreate, _admin=Depends(require_admin)
+):
+    folder = COURSE_TYPE_TO_FOLDER[payload.course_type]
+    return _write_course_markdown(payload.markdown, folder)
+
+
 @app.get("/courses")
 def list_courses(_admin=Depends(require_admin)):
     rows = list(student_db()["courses"].find({}, {"slug": 1, "data": 1}))
-    # Match the old ORDER BY data->>'course_id' (NULLS LAST).
+    # Sort by course ID ascending, with missing IDs last.
     rows.sort(key=lambda row: (
         (row.get("data") or {}).get("course_id") is None,
         str((row.get("data") or {}).get("course_id") or ""),
@@ -335,10 +490,44 @@ def list_courses(_admin=Depends(require_admin)):
             "slug": row.get("slug"),
             "course_id": data.get("course_id", ""),
             "title": data.get("title", row.get("slug")),
+            "course_type": data.get("course_type", "course"),
             "total_videos": outline.get("total_videos", 0),
             "sections": len(outline.get("sections") or []),
+            "source_file": data.get("source_file", ""),
         })
     return {"items": items}
+
+
+@app.get("/courses/{slug}/markdown")
+def get_course_markdown(slug: str, _admin=Depends(require_admin)):
+    check_slug(slug)
+    row = student_db()["courses"].find_one({"slug": slug}, {"data.source_file": 1})
+    if row is None:
+        raise HTTPException(404, "Course not found.")
+    source_file = (row.get("data") or {}).get("source_file", "")
+    path = _course_markdown_path(source_file)
+    if not path.is_file():
+        raise HTTPException(404, "Course Markdown file not found.")
+    return {"slug": slug, "source_file": source_file,
+            "markdown": path.read_text(encoding="utf-8")}
+
+
+@app.put("/courses/{slug}/markdown")
+def update_course_markdown(
+    slug: str, payload: CourseMarkdownUpdate, _admin=Depends(require_admin)
+):
+    check_slug(slug)
+    row = student_db()["courses"].find_one({"slug": slug}, {"data": 1})
+    if row is None:
+        raise HTTPException(404, "Course not found.")
+    data = row.get("data") or {}
+    source_file = data.get("source_file", "")
+    path = _course_markdown_path(source_file)
+    return _write_course_markdown(
+        payload.markdown,
+        path.parent.name,
+        expected_slug=slug,
+    )
 
 
 @app.get("/courses/{slug}/outline")
@@ -365,12 +554,30 @@ def save_course_outline(
     if len(json.dumps(outline, ensure_ascii=False)) > 4_000_000:
         raise HTTPException(400, "Outline is too large.")
     outline["total_videos"] = count_outline_videos(sections)
-    result = student_db()["courses"].update_one(
-        {"slug": slug}, {"$set": {"data.outline": outline}}
-    )
-    if result.matched_count == 0:
+    row = student_db()["courses"].find_one({"slug": slug}, {"data": 1})
+    if row is None:
         raise HTTPException(404, "Course not found.")
-    return {"ok": True, "slug": slug, "total_videos": outline["total_videos"]}
+    data = row.get("data") or {}
+    source_file = data.get("source_file", "")
+    path = _course_markdown_path(source_file)
+    if not path.is_file():
+        raise HTTPException(404, "Course Markdown file not found.")
+    lines = path.read_text(encoding="utf-8").splitlines()
+    try:
+        front_matter_end = next(
+            index for index in range(1, len(lines))
+            if lines[index].strip() == "---"
+        )
+    except StopIteration:
+        raise HTTPException(422, "Course Markdown front matter is invalid.")
+    markdown = "\n".join(
+        lines[:front_matter_end + 1] + [""] +
+        _render_outline(sections) + [""]
+    )
+    result = _write_course_markdown(
+        markdown, path.parent.name, expected_slug=slug
+    )
+    return {"ok": True, "slug": slug, "total_videos": result["total_videos"]}
 
 
 # ---------------------------------------------------------------------------

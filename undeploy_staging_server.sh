@@ -60,14 +60,5 @@ fi
 echo "==> Stopping and removing staging containers"
 "${DC[@]}" "${down_args[@]}"
 
-# Legacy PostgreSQL containers from before the MongoDB migration are not part
-# of the current Compose project, so remove them explicitly when present.
-for legacy in staging_01_postgres_sql_database staging_13_admin_postgres_sql_database; do
-    if docker container inspect "$legacy" >/dev/null 2>&1; then
-        echo "==> Removing legacy container $legacy"
-        sudo docker rm -f "$legacy" >/dev/null 2>&1 || docker rm -f "$legacy" >/dev/null 2>&1 || true
-    fi
-done
-
 echo "==> Undeploy complete. Remaining containers:"
 "${DC[@]}" ps -a

@@ -1,19 +1,8 @@
-postgressql အစား
+# MongoDB course files
 
-mongodb ပြောင်းသုံးမည်။ 
+One Markdown file now defines each course. The admin panel creates and edits
+these files in the server's course-source folders, then synchronizes them to
+MongoDB.
 
-
-00_api_services_containers/01_postgres_sql_database 
-
-တစ်ခုလုံးကို 
-
-00_api_services_containers/01_mongo_database
-
-လို့အစားထိုးပြင်ဆင်ပြီးစီစဥ်ပါ။ 
-
-
-00_api_services_containers/01_postgres_sql_database/database_design/postgresql_database_design_v1/02_diploma_courses.md
-
-00_api_services_containers/01_postgres_sql_database/database_design/postgresql_database_design_v1/01_Courses_video_list.md
-
-နှစ်ခုတို့ဟာ courses အနေနဲ့ database ထဲမှာရှိနေရပါမယ်။ 
+- `00_api_services_containers/01_mongo_database/database_design/mongodb_database_design_v1/01_courses/`
+- `00_api_services_containers/01_mongo_database/database_design/mongodb_database_design_v1/02_diploma_courses/`

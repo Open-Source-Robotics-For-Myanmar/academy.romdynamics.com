@@ -11,9 +11,8 @@
 Phase 6 note: course documents live in the `courses` collection of
 `01_mongo_database`.
 `00_api_services_containers/01_mongo_database/seed_courses.py` parses
-`01_Courses_video_list.md` and `02_diploma_courses.md` in
-`database_design/mongodb_database_design_v1/` and seeds one document per
-course. `02_courses` calls the seeder on startup, so the retired
-`catalogue.json` is no longer used. Update the Markdown files (not the Flutter
-app) to change course content; outlines already edited in the admin console
-are preserved.
+each Markdown file in `database_design/mongodb_database_design_v1/01_courses/`
+and `02_diploma_courses/` and seeds one MongoDB document per course.
+`02_courses` calls the seeder on startup. The Admin panel writes new and edited
+course Markdown files to those folders and immediately syncs the collection.
+See `COURSE_EDITING.md` for the YAML front matter and outline format.

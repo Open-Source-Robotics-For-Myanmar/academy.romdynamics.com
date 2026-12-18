@@ -34,7 +34,9 @@ class AdminSummary {
       lockedUsers: _number(json['locked_users']),
       pendingPayments: _number(json['pending_payments']),
       approvedPayments: _number(json['approved_payments']),
-      activeSessions: _number(json['activeSessions'] ?? json['active_sessions']),
+      activeSessions: _number(
+        json['activeSessions'] ?? json['active_sessions'],
+      ),
     );
   }
 }
@@ -151,7 +153,9 @@ class TelegramStatus {
 }
 
 List<T> _rows<T>(dynamic data, T Function(dynamic) build) {
-  final source = data is Map ? data['items'] ?? data['users'] ?? data['payments'] : data;
+  final source = data is Map
+      ? data['items'] ?? data['users'] ?? data['payments']
+      : data;
   if (source is! List) return <T>[];
   return source.map((item) => build(item)).toList();
 }
@@ -160,6 +164,7 @@ class AdminCourse {
   final String slug;
   final String courseId;
   final String title;
+  final String courseType;
   final int totalVideos;
   final int sections;
 
@@ -167,6 +172,7 @@ class AdminCourse {
     required this.slug,
     required this.courseId,
     required this.title,
+    required this.courseType,
     required this.totalVideos,
     required this.sections,
   });
@@ -177,6 +183,7 @@ class AdminCourse {
       slug: _text(map['slug']),
       courseId: _text(map['course_id']),
       title: _text(map['title']),
+      courseType: _text(map['course_type']),
       totalVideos: _number(map['total_videos']),
       sections: _number(map['sections']),
     );
@@ -270,7 +277,8 @@ class UserEvent {
     if (change) {
       return UserEvent(
         label: _text(map['field']),
-        detail: '${map['oldValue'] ?? '—'} → ${map['newValue'] ?? '—'} · ${_text(map['changedBy'])}',
+        detail:
+            '${map['oldValue'] ?? '—'} → ${map['newValue'] ?? '—'} · ${_text(map['changedBy'])}',
         at: map['at']?.toString(),
       );
     }
@@ -323,7 +331,9 @@ class UserDetail {
 
   factory UserDetail.fromJson(dynamic json) {
     final map = json is Map ? json : <dynamic, dynamic>{};
-    final wallet = map['wallet'] is Map ? map['wallet'] as Map : <dynamic, dynamic>{};
+    final wallet = map['wallet'] is Map
+        ? map['wallet'] as Map
+        : <dynamic, dynamic>{};
     final rawCourses = map['courses'];
     final rawLogins = map['logins'];
     final rawChanges = map['changes'];

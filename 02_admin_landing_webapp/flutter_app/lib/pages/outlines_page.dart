@@ -17,11 +17,7 @@ class OutlinesPage extends StatefulWidget {
 class _OutlinesPageState extends State<OutlinesPage> {
   List<AdminCourse> _courses = <AdminCourse>[];
   String? _slug;
-  Map<String, dynamic> _outline = <String, dynamic>{
-    'sections': <dynamic>[],
-  };
   bool _busy = true;
-  bool _saving = false;
   String? _error;
 
   @override
@@ -38,90 +34,49 @@ class _OutlinesPageState extends State<OutlinesPage> {
     try {
       final courses = await widget.api.courses();
       if (!mounted) return;
-      final slug = select ?? _slug ?? (courses.isEmpty ? null : courses.first.slug);
       setState(() {
         _courses = courses;
-        _slug = slug;
+        _slug =
+            select ??
+            (_slug != null && courses.any((course) => course.slug == _slug)
+                ? _slug
+                : (courses.isEmpty ? null : courses.first.slug));
+        _busy = false;
       });
-      if (slug != null) await _loadOutline();
-      if (!mounted) return;
-      setState(() => _busy = false);
-    } on ApiException catch (e) {
+    } on ApiException catch (error) {
       if (!mounted) return;
       setState(() {
-        _error = e.message;
+        _error = error.message;
         _busy = false;
       });
     }
   }
 
-  Future<void> _loadOutline() async {
-    final slug = _slug;
-    if (slug == null) return;
-    setState(() {
-      _busy = true;
-      _error = null;
-    });
-    try {
-      final outline = await widget.api.courseOutline(slug);
-      if (!mounted) return;
-      setState(() {
-        _outline = outline;
-        _busy = false;
-      });
-    } on ApiException catch (e) {
-      if (!mounted) return;
-      setState(() {
-        _error = e.message;
-        _busy = false;
-      });
-    }
-  }
-
-  List<dynamic> get _sections {
-    final value = _outline['sections'];
-    if (value is! List) {
-      final empty = <dynamic>[];
-      _outline['sections'] = empty;
-      return empty;
-    }
-    return value;
-  }
-
-  Future<void> _save() async {
-    final slug = _slug;
-    if (slug == null) return;
-    setState(() => _saving = true);
-    try {
-      await widget.api.saveCourseOutline(slug, _outline);
-      if (!mounted) return;
-      ScaffoldMessenger.of(context)
-        ..hideCurrentSnackBar()
-        ..showSnackBar(const SnackBar(content: Text('Course outline saved.')));
+  Future<void> _openEditor({required String courseType, String? slug}) async {
+    final sourceFile = await showDialog<String>(
+      context: context,
+      barrierDismissible: false,
+      builder: (context) => _CourseMarkdownEditor(
+        api: widget.api,
+        courseType: courseType,
+        slug: slug,
+      ),
+    );
+    if (!mounted) return;
+    if (sourceFile != null) {
       await _loadCourses(select: slug);
-    } on ApiException catch (e) {
       if (!mounted) return;
       ScaffoldMessenger.of(context)
         ..hideCurrentSnackBar()
-        ..showSnackBar(SnackBar(content: Text(e.message)));
-    } finally {
-      if (mounted) setState(() => _saving = false);
+        ..showSnackBar(
+          SnackBar(content: Text('Saved $sourceFile and synced MongoDB.')),
+        );
     }
-  }
-
-  void _addSection() {
-    setState(() {
-      _sections.add(<String, dynamic>{
-        'title': 'New section',
-        'videos': <String>[],
-        'children': <dynamic>[],
-      });
-    });
   }
 
   @override
   Widget build(BuildContext context) {
-    final selected = _courses.where((c) => c.slug == _slug).toList();
+    final selected = _courses.where((course) => course.slug == _slug).toList();
     final current = selected.isEmpty ? null : selected.first;
 
     return SingleChildScrollView(
@@ -130,84 +85,110 @@ class _OutlinesPageState extends State<OutlinesPage> {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: <Widget>[
           PageHeader(
-            title: 'Course outlines',
-            subtitle: 'Edit the video list shown on each course detail page.',
-            action: OutlinedButton.icon(
-              onPressed: _busy ? null : () => _loadCourses(select: _slug),
-              icon: const Icon(Icons.refresh_outlined),
-              label: const Text('Refresh'),
+            title: 'Course Markdown',
+            subtitle: 'Each course is stored in its own Markdown file. Saving a file syncs it to MongoDB.',
+            action: Wrap(
+              spacing: AdminSpace.sm,
+              runSpacing: AdminSpace.sm,
+              children: <Widget>[
+                OutlinedButton.icon(
+                  onPressed: _busy ? null : () => _loadCourses(select: _slug),
+                  icon: const Icon(Icons.refresh_outlined),
+                  label: const Text('Refresh'),
+                ),
+                OutlinedButton.icon(
+                  onPressed: () => _openEditor(courseType: 'course'),
+                  icon: const Icon(Icons.note_add_outlined),
+                  label: const Text('New course'),
+                ),
+                FilledButton.icon(
+                  onPressed: () => _openEditor(courseType: 'diploma'),
+                  icon: const Icon(Icons.school_outlined),
+                  label: const Text('New diploma'),
+                ),
+              ],
             ),
           ),
           const SizedBox(height: AdminSpace.md),
           if (_courses.isNotEmpty)
-            Wrap(
-              spacing: AdminSpace.md,
-              crossAxisAlignment: WrapCrossAlignment.center,
-              children: <Widget>[
-                DropdownButton<String>(
-                  value: _slug,
-                  onChanged: (value) {
-                    if (value == null) return;
-                    setState(() => _slug = value);
-                    _loadOutline();
-                  },
-                  items: <DropdownMenuItem<String>>[
-                    for (final course in _courses)
-                      DropdownMenuItem<String>(
-                        value: course.slug,
-                        child: Text(
-                          '${course.courseId} ${course.title}',
-                          overflow: TextOverflow.ellipsis,
-                        ),
+            AdminCard(
+              child: Wrap(
+                spacing: AdminSpace.md,
+                runSpacing: AdminSpace.md,
+                crossAxisAlignment: WrapCrossAlignment.center,
+                children: <Widget>[
+                  ConstrainedBox(
+                    constraints: const BoxConstraints(
+                      minWidth: 280,
+                      maxWidth: 620,
+                    ),
+                    child: DropdownButtonFormField<String>(
+                      value: _slug,
+                      isExpanded: true,
+                      decoration: const InputDecoration(
+                        labelText: 'Course',
+                        border: OutlineInputBorder(),
                       ),
-                  ],
-                ),
-                if (current != null)
-                  Text(
-                    '${current.totalVideos} videos · ${current.sections} sections',
-                    style: Theme.of(context).textTheme.bodySmall,
+                      items: <DropdownMenuItem<String>>[
+                        for (final course in _courses)
+                          DropdownMenuItem<String>(
+                            value: course.slug,
+                            child: Text(
+                              '${course.courseId} · ${course.title}',
+                              overflow: TextOverflow.ellipsis,
+                            ),
+                          ),
+                      ],
+                      onChanged: (value) => setState(() => _slug = value),
+                    ),
                   ),
-              ],
+                  if (current != null)
+                    Text(
+                      '${current.totalVideos} videos · ${current.sections} sections',
+                      style: Theme.of(context).textTheme.bodySmall,
+                    ),
+                  OutlinedButton.icon(
+                    onPressed: current == null
+                        ? null
+                        : () => _openEditor(
+                            courseType: current.courseType,
+                            slug: current.slug,
+                          ),
+                    icon: const Icon(Icons.edit_note_outlined),
+                    label: const Text('Edit Markdown'),
+                  ),
+                ],
+              ),
             ),
-          const SizedBox(height: AdminSpace.sm),
+          const SizedBox(height: AdminSpace.md),
           StatePane(
             busy: _busy,
             error: _error,
             empty: _courses.isEmpty,
             emptyMessage: 'No courses found in the catalogue.',
             onRetry: () => _loadCourses(),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: <Widget>[
-                for (final section in _sections.whereType<Map<String, dynamic>>())
-                  Padding(
-                    padding: const EdgeInsets.only(bottom: AdminSpace.sm),
-                    child: _OutlineNodeEditor(
-                      node: section,
-                      depth: 0,
-                      isModule: section['type'] == 'module',
-                      onChanged: () => setState(() {}),
-                      onDelete: () => setState(() => _sections.remove(section)),
+            child: current == null
+                ? const SizedBox.shrink()
+                : AdminCard(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: <Widget>[
+                        Text(
+                          current.title,
+                          style: Theme.of(context).textTheme.titleLarge,
+                        ),
+                        const SizedBox(height: AdminSpace.xs),
+                        Text('Slug: ${current.slug}'),
+                        Text('Course ID: ${current.courseId}'),
+                        const SizedBox(height: AdminSpace.md),
+                        const Text(
+                          'The Markdown editor includes YAML course details at the top '
+                          'and the nested video outline below. Files are saved under '
+                          '01_courses/ or 02_diploma_courses/.',
+                        ),
+                      ],
                     ),
                   ),
-                const SizedBox(height: AdminSpace.sm),
-                Wrap(
-                  spacing: AdminSpace.sm,
-                  children: <Widget>[
-                    OutlinedButton.icon(
-                      onPressed: _saving ? null : _addSection,
-                      icon: const Icon(Icons.add_outlined),
-                      label: const Text('Add section'),
-                    ),
-                    FilledButton.icon(
-                      onPressed: _saving || _slug == null ? null : _save,
-                      icon: const Icon(Icons.save_outlined),
-                      label: Text(_saving ? 'Saving…' : 'Save outline'),
-                    ),
-                  ],
-                ),
-              ],
-            ),
           ),
         ],
       ),
@@ -215,175 +196,161 @@ class _OutlinesPageState extends State<OutlinesPage> {
   }
 }
 
-class _OutlineNodeEditor extends StatefulWidget {
-  const _OutlineNodeEditor({
-    required this.node,
-    required this.depth,
-    required this.isModule,
-    required this.onChanged,
-    required this.onDelete,
+class _CourseMarkdownEditor extends StatefulWidget {
+  const _CourseMarkdownEditor({
+    required this.api,
+    required this.courseType,
+    this.slug,
   });
 
-  final Map<String, dynamic> node;
-  final int depth;
-  final bool isModule;
-  final VoidCallback onChanged;
-  final VoidCallback onDelete;
+  final AdminApiService api;
+  final String courseType;
+  final String? slug;
 
   @override
-  State<_OutlineNodeEditor> createState() => _OutlineNodeEditorState();
+  State<_CourseMarkdownEditor> createState() => _CourseMarkdownEditorState();
 }
 
-class _OutlineNodeEditorState extends State<_OutlineNodeEditor> {
-  late final TextEditingController _title;
-  final TextEditingController _video = TextEditingController();
+class _CourseMarkdownEditorState extends State<_CourseMarkdownEditor> {
+  final TextEditingController _markdown = TextEditingController();
+  bool _loading = true;
+  bool _saving = false;
+  String? _error;
+
+  bool get _isEditing => widget.slug != null;
 
   @override
   void initState() {
     super.initState();
-    _title = TextEditingController(text: widget.node['title']?.toString() ?? '');
+    _load();
   }
 
   @override
   void dispose() {
-    _title.dispose();
-    _video.dispose();
+    _markdown.dispose();
     super.dispose();
   }
 
-  List<String> get _videos {
-    final value = widget.node['videos'];
-    if (value is! List) return <String>[];
-    return value.map((item) => item.toString()).toList();
-  }
-
-  List<dynamic> get _children {
-    final value = widget.node['children'];
-    if (value is! List) {
-      final empty = <dynamic>[];
-      widget.node['children'] = empty;
-      return empty;
-    }
-    return value;
-  }
-
-  void _setVideos(List<String> videos) {
-    setState(() {
-      widget.node['videos'] = videos;
-      widget.onChanged();
-    });
-  }
-
-  void _addVideo() {
-    final name = _video.text.trim();
-    if (name.isEmpty) return;
-    _setVideos(<String>[..._videos, name]);
-    _video.clear();
-  }
-
-  void _addChild() {
-    setState(() {
-      _children.add(<String, dynamic>{
-        'title': 'New sub-section',
-        'videos': <String>[],
-        'children': <dynamic>[],
+  Future<void> _load() async {
+    try {
+      final text = _isEditing
+          ? await widget.api.courseMarkdown(widget.slug!)
+          : await widget.api.courseTemplate(widget.courseType);
+      if (!mounted) return;
+      setState(() {
+        _markdown.text = text;
+        _loading = false;
       });
-      widget.onChanged();
+    } on ApiException catch (error) {
+      if (!mounted) return;
+      setState(() {
+        _error = error.message;
+        _loading = false;
+      });
+    }
+  }
+
+  Future<void> _save() async {
+    setState(() {
+      _saving = true;
+      _error = null;
     });
+    try {
+      final result = _isEditing
+          ? await widget.api.updateCourseMarkdown(widget.slug!, _markdown.text)
+          : await widget.api.createCourseMarkdown(
+              widget.courseType,
+              _markdown.text,
+            );
+      if (mounted) {
+        Navigator.of(context).pop(result['source_file']?.toString());
+      }
+    } on ApiException catch (error) {
+      if (!mounted) return;
+      setState(() => _error = error.message);
+    } finally {
+      if (mounted) setState(() => _saving = false);
+    }
   }
 
   @override
   Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
-    final videos = _videos;
-    final children = _children;
+    final width = MediaQuery.sizeOf(context).width;
+    final height = MediaQuery.sizeOf(context).height;
+    final folder = widget.courseType == 'diploma'
+        ? '02_diploma_courses'
+        : '01_courses';
 
-    return Card(
-      elevation: 0,
-      color: scheme.surfaceContainerLowest,
-      child: ExpansionTile(
-        leading: Icon(
-          widget.isModule ? Icons.view_module_outlined : Icons.folder_outlined,
-          size: 20,
-          color: scheme.primary,
-        ),
-        title: TextField(
-          controller: _title,
-          decoration: InputDecoration(
-            labelText: widget.isModule ? 'Module name' : 'Section name',
-            border: InputBorder.none,
-            isDense: true,
-          ),
-          onChanged: (value) {
-            widget.node['title'] = value;
-            widget.onChanged();
-          },
-        ),
-        subtitle: Text('${videos.length} videos · ${children.length} sub-sections'),
-        trailing: IconButton(
-          tooltip: 'Delete section',
-          onPressed: widget.onDelete,
-          icon: Icon(Icons.delete_outline, color: scheme.error, size: 20),
-        ),
-        children: <Widget>[
-          for (final name in videos)
-            ListTile(
-              dense: true,
-              title: Text(name, style: Theme.of(context).textTheme.bodyMedium),
-              trailing: IconButton(
-                tooltip: 'Remove video',
-                icon: const Icon(Icons.close_outlined, size: 18),
-                onPressed: () =>
-                    _setVideos(videos.where((item) => item != name).toList()),
+    return Dialog(
+      child: SizedBox(
+        width: width > 1100 ? 1000 : width * 0.94,
+        height: height * 0.86,
+        child: Padding(
+          padding: const EdgeInsets.all(AdminSpace.lg),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: <Widget>[
+              Text(
+                _isEditing ? 'Edit course Markdown' : 'New course Markdown',
+                style: Theme.of(context).textTheme.headlineSmall,
               ),
-            ),
-          Padding(
-            padding: const EdgeInsets.fromLTRB(16, 4, 16, 8),
-            child: Row(
-              children: <Widget>[
+              const SizedBox(height: AdminSpace.xs),
+              Text('Save location: $folder/'),
+              const SizedBox(height: AdminSpace.md),
+              if (_loading)
+                const Expanded(
+                  child: Center(child: CircularProgressIndicator()),
+                )
+              else
                 Expanded(
                   child: TextField(
-                    controller: _video,
-                    decoration: const InputDecoration(
-                      labelText: 'Video file name',
-                      hintText: '01 Lesson.mp4',
-                      isDense: true,
+                    controller: _markdown,
+                    expands: true,
+                    minLines: null,
+                    maxLines: null,
+                    textAlignVertical: TextAlignVertical.top,
+                    keyboardType: TextInputType.multiline,
+                    style: const TextStyle(
+                      fontFamily: 'monospace',
+                      fontSize: 13,
+                      height: 1.45,
                     ),
-                    onSubmitted: (_) => _addVideo(),
+                    decoration: const InputDecoration(
+                      border: OutlineInputBorder(),
+                      contentPadding: EdgeInsets.all(AdminSpace.md),
+                      hintText:
+                          'Edit the YAML front matter and Markdown outline…',
+                    ),
                   ),
                 ),
-                const SizedBox(width: AdminSpace.sm),
-                IconButton.filledTonal(
-                  tooltip: 'Add video',
-                  onPressed: _addVideo,
-                  icon: const Icon(Icons.add_outlined),
+              if (_error != null) ...<Widget>[
+                const SizedBox(height: AdminSpace.sm),
+                Text(
+                  _error!,
+                  style: TextStyle(color: Theme.of(context).colorScheme.error),
                 ),
               ],
-            ),
-          ),
-          for (final child in children.whereType<Map<String, dynamic>>())
-            Padding(
-              padding: EdgeInsets.only(
-                left: AdminSpace.md + widget.depth * AdminSpace.sm,
-                bottom: AdminSpace.xs,
+              const SizedBox(height: AdminSpace.md),
+              Wrap(
+                alignment: WrapAlignment.end,
+                spacing: AdminSpace.sm,
+                children: <Widget>[
+                  TextButton(
+                    onPressed: _saving
+                        ? null
+                        : () => Navigator.of(context).pop(),
+                    child: const Text('Cancel'),
+                  ),
+                  FilledButton.icon(
+                    onPressed: _loading || _saving ? null : _save,
+                    icon: const Icon(Icons.save_outlined),
+                    label: Text(_saving ? 'Saving…' : 'Save Markdown'),
+                  ),
+                ],
               ),
-              child: _OutlineNodeEditor(
-                node: child,
-                depth: widget.depth + 1,
-                isModule: false,
-                onChanged: widget.onChanged,
-                onDelete: () => setState(() => _children.remove(child)),
-              ),
-            ),
-          Padding(
-            padding: const EdgeInsets.only(left: 16, bottom: 8),
-            child: TextButton.icon(
-              onPressed: _addChild,
-              icon: const Icon(Icons.add_outlined),
-              label: const Text('Add sub-section'),
-            ),
+            ],
           ),
-        ],
+        ),
       ),
     );
   }

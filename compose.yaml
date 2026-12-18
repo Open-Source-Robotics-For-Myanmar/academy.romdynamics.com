@@ -230,9 +230,12 @@ services:
       STUDENT_DATABASE_URL: *database-url
       ADMIN_DATABASE_URL: *admin-database-url
       AUTH_SERVICE_URL: http://11_admin_authentication:8000
+      COURSE_DATA_DIR: /course_data
     volumes:
       - phase1_admin_backups:/backups
       - ./00_api_services_containers/shared/db.py:/app/db.py:ro
+      - ./00_api_services_containers/01_mongo_database/seed_courses.py:/app/seed_courses.py:ro
+      - ./00_api_services_containers/01_mongo_database/database_design/mongodb_database_design_v1:/course_data:rw
     depends_on:
       01_mongo_database:
         condition: service_healthy

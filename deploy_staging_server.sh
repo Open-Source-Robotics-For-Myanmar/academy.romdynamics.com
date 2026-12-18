@@ -125,23 +125,8 @@ print("Copied " + total + " documents from ${src} to ${dst}");
 JS
 }
 
-# One-time cleanup of the old PostgreSQL containers from a previous deploy.
-# The new Compose services have different names, so Compose cannot remove them.
-remove_legacy_containers() {
-    local name
-    for name in \
-        staging_01_postgres_sql_database staging_13_admin_postgres_sql_database \
-        development_01_postgres_sql_database development_13_admin_postgres_sql_database; do
-        if "${DOCKER[@]}" container inspect "$name" >/dev/null 2>&1; then
-            echo "==> Removing legacy container $name"
-            "${DOCKER[@]}" rm -f "$name" >/dev/null
-        fi
-    done
-}
-remove_legacy_containers
-
 echo "==> Starting staging databases"
-"${DC[@]}" up -d --build 01_mongo_database 13_admin_mongo_database
+"${DC[@]}" up -d --build --remove-orphans 01_mongo_database 13_admin_mongo_database
 wait_mongo staging_01_mongo_database "$MONGO_USER" "$MONGO_PASSWORD"
 wait_mongo staging_13_admin_mongo_database "$ADMIN_MONGO_USER" "$ADMIN_MONGO_PASSWORD"
 "${DC[@]}" build 11_admin_authentication
@@ -150,9 +135,12 @@ ensure_admin_db "docker compose" 13_admin_mongo_database \
     staging_13_admin_mongo_database romdynamics-phase1_phase1_admin_mongo_data \
     "$STAGING_NETWORK"
 
+echo "==> Deploying the full staging stack"
+"${DC[@]}" up -d --build --wait --wait-timeout 180 --remove-orphans
+
 echo "==> Starting development databases"
 DEV_DC_CMD="${DEV_DC[*]}"
-"${DEV_DC[@]}" up -d --build
+"${DEV_DC[@]}" up -d --build --remove-orphans
 wait_mongo development_01_mongo_database "$MONGO_USER" "$MONGO_PASSWORD"
 wait_mongo development_13_admin_mongo_database "$ADMIN_MONGO_USER" "$ADMIN_MONGO_PASSWORD"
 "${DEV_DC[@]}" up -d --wait --wait-timeout 180
@@ -185,9 +173,6 @@ if admin_ok staging_13_admin_mongo_database; then
     provision_admin "$DEV_NETWORK" 13_admin_mongo_database >/dev/null
     echo "Copied admin data into development_13_admin_mongo_database."
 fi
-
-echo "==> Deploying the full staging stack"
-"${DC[@]}" up -d --build --wait --wait-timeout 180
 
 echo "==> Staging services"
 "${DC[@]}" ps

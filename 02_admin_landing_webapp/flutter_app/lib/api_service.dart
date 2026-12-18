@@ -14,11 +14,11 @@ class ApiException implements Exception {
 }
 
 /// A binary response that the browser will save as a file.
-class SqlDownload {
+class JsonDownload {
   final String name;
   final List<int> bytes;
 
-  const SqlDownload({required this.name, required this.bytes});
+  const JsonDownload({required this.name, required this.bytes});
 }
 
 /// Talks to the admin gateway with a relative base by default, so the same
@@ -29,7 +29,9 @@ class AdminApiService {
   final String base;
 
   AdminApiService({required this.prefs, String? base})
-      : base = base ?? const String.fromEnvironment('ADMIN_API_BASE', defaultValue: '');
+    : base =
+          base ??
+          const String.fromEnvironment('ADMIN_API_BASE', defaultValue: '');
 
   static const _tokenKey = 'admin_token';
   static const _timeout = Duration(seconds: 12);
@@ -48,10 +50,10 @@ class AdminApiService {
   }
 
   Map<String, String> _headers({bool auth = true}) => <String, String>{
-        'Content-Type': 'application/json',
-        'Accept': 'application/json',
-        if (auth && token.isNotEmpty) 'Authorization': 'Bearer $token',
-      };
+    'Content-Type': 'application/json',
+    'Accept': 'application/json',
+    if (auth && token.isNotEmpty) 'Authorization': 'Bearer $token',
+  };
 
   dynamic _decode(http.Response response) {
     if (response.statusCode >= 200 && response.statusCode < 300) {
@@ -74,7 +76,11 @@ class AdminApiService {
     throw ApiException(detail);
   }
 
-  Future<dynamic> _get(String path, {bool auth = true, Map<String, String>? query}) async {
+  Future<dynamic> _get(
+    String path, {
+    bool auth = true,
+    Map<String, String>? query,
+  }) async {
     try {
       final response = await http
           .get(_uri(path, query), headers: _headers(auth: auth))
@@ -95,8 +101,10 @@ class AdminApiService {
   }
 
   /// GET a binary .json response without going through the JSON decoder.
-  Future<SqlDownload> downloadSql(String path,
-      {Map<String, String>? query}) async {
+  Future<JsonDownload> downloadJson(
+    String path, {
+    Map<String, String>? query,
+  }) async {
     final headers = <String, String>{
       'Accept': 'application/json',
       if (token.isNotEmpty) 'Authorization': 'Bearer $token',
@@ -117,7 +125,7 @@ class AdminApiService {
         }
         throw ApiException(detail);
       }
-      return SqlDownload(
+      return JsonDownload(
         name: _attachmentName(response),
         bytes: response.bodyBytes,
       );
@@ -128,8 +136,12 @@ class AdminApiService {
     }
   }
 
-  Future<dynamic> _write(String method, String path, Object body,
-      {bool auth = true}) async {
+  Future<dynamic> _write(
+    String method,
+    String path,
+    Object body, {
+    bool auth = true,
+  }) async {
     final uri = _uri(path);
     final headers = _headers(auth: auth);
     final payload = jsonEncode(body);
@@ -137,11 +149,17 @@ class AdminApiService {
       final http.Response response;
       switch (method) {
         case 'POST':
-          response = await http.post(uri, headers: headers, body: payload).timeout(_timeout);
+          response = await http
+              .post(uri, headers: headers, body: payload)
+              .timeout(_timeout);
         case 'PUT':
-          response = await http.put(uri, headers: headers, body: payload).timeout(_timeout);
+          response = await http
+              .put(uri, headers: headers, body: payload)
+              .timeout(_timeout);
         case 'PATCH':
-          response = await http.patch(uri, headers: headers, body: payload).timeout(_timeout);
+          response = await http
+              .patch(uri, headers: headers, body: payload)
+              .timeout(_timeout);
         default:
           throw ApiException('Unsupported method: $method');
       }
@@ -174,9 +192,14 @@ class AdminApiService {
   Future<AdminSummary> summary() async =>
       AdminSummary.fromJson(await _get('/api/admin/summary'));
 
-  Future<List<AdminUser>> users({String query = '', String status = 'all'}) async {
-    final data = await _get('/api/admin/users',
-        query: <String, String>{'q': query, 'status': status});
+  Future<List<AdminUser>> users({
+    String query = '',
+    String status = 'all',
+  }) async {
+    final data = await _get(
+      '/api/admin/users',
+      query: <String, String>{'q': query, 'status': status},
+    );
     return adminUsersFromJson(data);
   }
 
@@ -184,21 +207,24 @@ class AdminApiService {
       UserDetail.fromJson(await _get('/api/admin/users/$id'));
 
   Future<void> setUserLocked(String id, bool locked) async {
-    await _write('POST', '/api/admin/users/$id/lock',
-        <String, bool>{'locked': locked});
+    await _write('POST', '/api/admin/users/$id/lock', <String, bool>{
+      'locked': locked,
+    });
   }
 
   Future<void> setUserApproved(String id, bool approved) async {
-    await _write('POST', '/api/admin/users/$id/approve',
-        <String, bool>{'approved': approved});
+    await _write('POST', '/api/admin/users/$id/approve', <String, bool>{
+      'approved': approved,
+    });
   }
 
   Future<List<PaymentRecord>> payments() async =>
       paymentsFromJson(await _get('/api/admin/payments'));
 
   Future<void> reviewPayment(String id, String decision) async {
-    await _write('POST', '/api/admin/payments/$id/review',
-        <String, String>{'decision': decision});
+    await _write('POST', '/api/admin/payments/$id/review', <String, String>{
+      'decision': decision,
+    });
   }
 
   /// The rate service already exists; GET is public.
@@ -208,8 +234,9 @@ class AdminApiService {
   /// The gateway already routes /api/pcd/ to the rate service; its PUT accepts
   /// the dedicated admin token through portal.admin's dual auth check.
   Future<void> setRate(double mmkPerPcd) async {
-    await _write('PUT', '/api/pcd/rate',
-        <String, double>{'mmk_per_pcd': mmkPerPcd});
+    await _write('PUT', '/api/pcd/rate', <String, double>{
+      'mmk_per_pcd': mmkPerPcd,
+    });
   }
 
   Future<TelegramStatus> telegramStatus() async =>
@@ -218,17 +245,65 @@ class AdminApiService {
   Future<List<AdminCourse>> courses() async =>
       adminCoursesFromJson(await _get('/api/admin/courses'));
 
+  Future<String> courseTemplate(String courseType) async {
+    final response = await _get(
+      '/api/admin/courses/template',
+      query: <String, String>{'course_type': courseType},
+    );
+    if (response is Map && response['markdown'] is String) {
+      return response['markdown'] as String;
+    }
+    throw const ApiException('The course template is unavailable.');
+  }
+
+  Future<String> courseMarkdown(String slug) async {
+    final response = await _get(
+      '/api/admin/courses/${Uri.encodeComponent(slug)}/markdown',
+    );
+    if (response is Map && response['markdown'] is String) {
+      return response['markdown'] as String;
+    }
+    throw const ApiException('The course Markdown file is unavailable.');
+  }
+
+  Future<Map<String, dynamic>> createCourseMarkdown(
+    String courseType,
+    String markdown,
+  ) async {
+    final response = await _write(
+      'POST',
+      '/api/admin/courses',
+      <String, String>{'course_type': courseType, 'markdown': markdown},
+    );
+    return response is Map
+        ? Map<String, dynamic>.from(response)
+        : <String, dynamic>{};
+  }
+
+  Future<Map<String, dynamic>> updateCourseMarkdown(
+    String slug,
+    String markdown,
+  ) async {
+    final response = await _write(
+      'PUT',
+      '/api/admin/courses/${Uri.encodeComponent(slug)}/markdown',
+      <String, String>{'markdown': markdown},
+    );
+    return response is Map
+        ? Map<String, dynamic>.from(response)
+        : <String, dynamic>{};
+  }
+
   Future<Map<String, dynamic>> courseOutline(String slug) async {
     final data = await _get(
       '/api/admin/courses/${Uri.encodeComponent(slug)}/outline',
     );
-    final map = data is Map ? Map<String, dynamic>.from(data) : <String, dynamic>{};
+    final map = data is Map
+        ? Map<String, dynamic>.from(data)
+        : <String, dynamic>{};
     final outline = map['outline'];
     if (outline is Map) return Map<String, dynamic>.from(outline);
-    return <String, dynamic>{
-      'total_videos': 0,
-      'sections': <dynamic>[],
-    };
+    return <String, dynamic>{'total_videos': 0, 'sections': <dynamic>[]};
   }
 
   Future<void> saveCourseOutline(
@@ -247,28 +322,26 @@ class AdminApiService {
 
   /// `all` creates both dumps; every selection returns a list of files.
   Future<List<BackupFile>> createBackups(String database) async =>
-      backupsFromJson(await _write(
-        'POST',
-        '/api/admin/backups',
-        <String, String>{'database': database},
-      ));
+      backupsFromJson(
+        await _write('POST', '/api/admin/backups', <String, String>{
+          'database': database,
+        }),
+      );
 
   /// Fresh plain-SQL export. `all` returns one file with both databases.
-  Future<SqlDownload> exportSql(String database) => downloadSql(
-        '/api/admin/backups/export',
-        query: <String, String>{'database': database},
-      );
+  Future<JsonDownload> exportJson(String database) => downloadJson(
+    '/api/admin/backups/export',
+    query: <String, String>{'database': database},
+  );
 
   /// Convert one stored JSON backup to a downloadable .json file.
-  Future<SqlDownload> downloadBackupSql(String name) => downloadSql(
-        '/api/admin/backups/${Uri.encodeComponent(name)}/sql',
-      );
+  Future<JsonDownload> downloadBackupJson(String name) =>
+      downloadJson('/api/admin/backups/${Uri.encodeComponent(name)}/json');
 
   Future<void> restoreBackup(String name, String database) async {
-    await _write(
-      'POST',
-      '/api/admin/backups/$name/restore',
-      <String, dynamic>{'database': database, 'confirm': true},
-    );
+    await _write('POST', '/api/admin/backups/$name/restore', <String, dynamic>{
+      'database': database,
+      'confirm': true,
+    });
   }
 }

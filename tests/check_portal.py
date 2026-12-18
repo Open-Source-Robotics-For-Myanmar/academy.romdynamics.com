@@ -141,7 +141,7 @@ combined = client.get("admin/backups/export",params={"database":"all"},
 assert combined.status_code == 200
 all_export = json_util.loads(combined.content)
 assert all_export and b'"student"' in combined.content and b'"admin"' in combined.content
-single = client.get(f"admin/backups/{made['name']}/sql",
+single = client.get(f"admin/backups/{made['name']}/json",
                     headers={"Authorization":"Bearer "+adm})
 assert single.status_code == 200
 assert json_util.loads(single.content)
@@ -151,10 +151,13 @@ response = client.get("admin/backups/export",params={"database":"student"},
 assert response.status_code == 200 and ".json" in response.headers.get(
     "content-disposition","")
 
-# Course outlines: seeded from the Markdown files and editable by admins only.
+# Course Markdown files seed the catalogue and are editable by admins only.
 courses = api("GET","admin/courses",adm)["items"]
 assert any(c["slug"] == "robotics-developer" and c["total_videos"] == 305
            for c in courses)
+markdown_file = api("GET","admin/courses/robotics-developer/markdown",adm)
+assert markdown_file["source_file"].startswith("01_courses/")
+assert markdown_file["markdown"].startswith("---\n")
 outline = api("GET","admin/courses/robotics-developer/outline",adm)["outline"]
 assert outline["total_videos"] == 305 and outline["sections"]
 api("GET","admin/courses/robotics-developer/outline",token,status=401)
@@ -162,6 +165,35 @@ saved = api("PUT","admin/courses/robotics-developer/outline",adm,outline=outline
 assert saved["ok"] is True and saved["total_videos"] == 305
 assert api("GET","admin/courses/robotics-developer/outline",adm)[
     "outline"]["total_videos"] == 305
+
+# New courses are created from the notepad-style Markdown template and saved
+# in the temporary course-source folder before they are synced into MongoDB.
+template_response = client.get(
+    "admin/courses/template",
+    params={"course_type": "course"},
+    headers={"Authorization": "Bearer " + adm},
+)
+assert template_response.status_code == 200
+template = template_response.json()["markdown"]
+assert 'course_id: "028"' in template
+created_course = api(
+    "POST", "admin/courses", adm, status=201,
+    course_type="course", markdown=template,
+)
+assert created_course["ok"] and created_course["source_file"].startswith("01_courses/")
+created_markdown = api(
+    "GET", f"admin/courses/{created_course['slug']}/markdown", adm,
+)
+edited_markdown = created_markdown["markdown"].replace(
+    "title: New course title", "title: Integration Test Course"
+).replace("1. `video-filename.mp4`", "1. `video-filename.mp4`\n2. `second-video.mp4`")
+updated_course = api(
+    "PUT", f"admin/courses/{created_course['slug']}/markdown", adm,
+    markdown=edited_markdown,
+)
+assert updated_course["total_videos"] == 2
+assert any(c["slug"] == created_course["slug"] and c["total_videos"] == 2
+           for c in api("GET", "admin/courses", adm)["items"])
 
 # Phase 10 — profile edits require the current password and are audited.
 profile_before = api("GET","auth/profile",token)
@@ -197,4 +229,4 @@ receipt["transaction_id"]="TX-ADMIN-CONSOLE"
 api("POST","payments/%s/submit" % admin_checkout["id"],token,**receipt)
 api("POST","admin/payments/%s/review" % admin_checkout["id"],adm,decision="APPROVED")
 assert float(api("GET","wallet/",token)["balance"]) > 100
-print("PASS: profile audit, user/payment management, auth, account history, checkout, owner isolation, mock Telegram, approval, duplicate prevention, rejection, rate changes, PCD balance, dedicated admin auth, both-database backup/restore, .json exports and editable course outlines")
+print("PASS: profile audit, user/payment management, auth, account history, checkout, owner isolation, mock Telegram, approval, duplicate prevention, rejection, rate changes, PCD balance, dedicated admin auth, both-database backup/restore, .json exports and editable course Markdown")

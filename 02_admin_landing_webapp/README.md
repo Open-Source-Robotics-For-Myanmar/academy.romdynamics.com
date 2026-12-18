@@ -92,28 +92,22 @@ Restore is destructive and the UI asks for confirmation first. Both endpoints
 require an administrator token.
 
 Backups can also be downloaded as plain `.json` files:
-`GET /api/admin/backups/{name}/sql` serves a stored backup as JSON, and
+`GET /api/admin/backups/{name}/json` serves a stored backup as JSON, and
 `GET /api/admin/backups/export?database=student|admin|all` generates a fresh
 export. Selecting `all` returns **one** `.json` containing both databases. The
 console starts that download immediately after a backup (no second click) and
 also shows a **Download .json** button on every backup row. Both nginx proxy
 layers allow 180 seconds for these responses.
 
-### Course outlines
+### Course Markdown
 
-The **Course outlines** page lists every course from `02_course_table` with its
-video count. Select a course to edit its sections/modules, video file names and
-sub-sections, then press **Save outline**. The browser sends the whole outline
-to `PUT /api/admin/courses/{slug}/outline` on the admin management API, which
-stores it under `data.outline` in the student database. Video names are kept
-exactly as they appear in the source Drive folders. Only an administrator
-token can read or write outlines; the count is recalculated by the API.
-
-`00_api_services_containers/01_mongo_database/seed_courses.py` seeds the
-`courses` collection from `01_Courses_video_list.md` and
-`02_diploma_courses.md`. It only fills an outline when one is missing, so edits
-made here survive catalogue restarts. Diploma courses keep their `type: "module"` headings; the student
-course detail page renders the same outline as expandable lists.
+The **Courses** page provides a Notepad-style editor for each course's Markdown
+file. **New course** and **New diploma** open a template; saving writes the file
+to `01_courses/` or `02_diploma_courses/` on the server and immediately syncs
+its YAML metadata and video outline into MongoDB. Existing course files can be
+opened and edited from the same page. See
+`00_api_services_containers/01_mongo_database/database_design/mongodb_database_design_v1/COURSE_EDITING.md`
+for the format. Markdown files are the course source of truth.
 
 Container/image naming follows the repository rules: staging containers use
 `staging_<folder>`, development uses `development_<folder>`, and images are

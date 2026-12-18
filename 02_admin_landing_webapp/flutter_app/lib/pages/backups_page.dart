@@ -60,7 +60,7 @@ class _BackupsPageState extends State<BackupsPage> {
 
       // The browser saves the .json immediately: no separate download click.
       // `all` exports both databases into one file.
-      final download = await widget.api.exportSql(_database);
+      final download = await widget.api.exportJson(_database);
       downloadBytes(download.bytes, download.name);
       if (!mounted) return;
       ScaffoldMessenger.of(context)
@@ -84,7 +84,7 @@ class _BackupsPageState extends State<BackupsPage> {
   Future<void> _download(BackupFile file) async {
     setState(() => _working = true);
     try {
-      final download = await widget.api.downloadBackupSql(file.name);
+      final download = await widget.api.downloadBackupJson(file.name);
       downloadBytes(download.bytes, download.name);
       if (!mounted) return;
       ScaffoldMessenger.of(context)

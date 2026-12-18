@@ -45,8 +45,8 @@ def _client(uri: str) -> MongoClient:
 def next_id(db: Database, sequence: str) -> int:
     """Return the next monotonic integer for ``sequence``.
 
-    Replaces PostgreSQL ``GENERATED ALWAYS AS IDENTITY`` columns.  The counter
-    document lives in the ``counters`` collection and is created on first use.
+    The counter document lives in the ``counters`` collection and is created
+    on first use.
     """
     doc = db["counters"].find_one_and_update(
         {"_id": sequence},

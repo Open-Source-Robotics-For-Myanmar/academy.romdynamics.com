@@ -2,6 +2,7 @@
 import json
 import os
 from pathlib import Path
+import shutil
 import subprocess
 import tempfile
 import uuid
@@ -14,6 +15,10 @@ def run(certs):
         env={"PATH": os.environ["PATH"]}))
     services = config["services"]
     volumes = config["volumes"]
+    # Compose's main file assigns stable volume names. Isolate these test
+    # volumes from the running development/staging MongoDB data.
+    volumes["phase1_admin_mongo_data"]["name"] = f"{project}-admin-mongo"
+    volumes["phase1_admin_backups"]["name"] = f"{project}-admin-backups"
     config = {"services": services, "volumes": volumes,
               "networks":{"default":{"internal":True}}}
     assert [p["published"] for p in services["00_nginx_proxy"]["ports"]] == ["80"]
@@ -28,6 +33,17 @@ def run(certs):
              "SSL_KEY_HOST":str(key)}))["services"]["00_nginx_proxy"]
     assert {p["published"] for p in production["ports"]} == {"80","443"}
     services["tls"] = production
+    course_data = certs / "course_data"
+    shutil.copytree(
+        Path("00_api_services_containers/01_mongo_database/database_design/"
+             "mongodb_database_design_v1").resolve(),
+        course_data,
+    )
+    for service_name in ("02_courses", "12_admin_managements_api"):
+        service = services[service_name]
+        for mount in service.get("volumes", []):
+            if mount.get("target") in ("/app/course_data", "/course_data"):
+                mount["source"] = str(course_data)
     for service in services.values():
         service.pop("container_name")
         service.pop("networks")

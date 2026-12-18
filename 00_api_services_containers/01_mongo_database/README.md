@@ -24,10 +24,12 @@ admin_login_history
 
 ## Course seeding
 
-`seed_courses.py` က `database_design/mongodb_database_design_v1/` ထဲက
-`01_Courses_video_list.md` နဲ့ `02_diploma_courses.md` ကိုဖတ်ပြီး `courses`
-collection ထဲကို ကော့စ်တစ်ခုချင်းစီ seed လုပ်ပါတယ်။ `02_courses` က startup
-မှာ ခေါ်ယူပြီး၊ ရှိပြီးသား outline တွေကို မပျက်စေဘဲ idempotent ဖြစ်ပါတယ်။
+`database_design/mongodb_database_design_v1/01_courses/` နဲ့
+`02_diploma_courses/` ထဲမှာ course တစ်ခုစီအတွက် Markdown file တစ်ခုစီထားပါတယ်။
+`02_courses` startup မှာ `seed_courses.py` က YAML front matter နဲ့ video
+outline ကိုဖတ်ပြီး MongoDB `courses` collection ထဲ sync လုပ်ပါတယ်။ Admin panel
+ရဲ့ Courses page ကလည်း ဒီ file တွေကို တိုက်ရိုက်ဖန်တီး၊ ပြင်ဆင်နိုင်ပါတယ်။
+Format နဲ့ required fields ကို `COURSE_EDITING.md` မှာ ကြည့်ပါ။
 
 ## assets_storage
 

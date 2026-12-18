@@ -11,7 +11,7 @@ services:
   # network (see their empty overrides).
   01_mongo_database:
     ports:
-      - "${MONGO_HOST_BIND:-0.0.0.0}:${MONGO_HOST_PORT:-27017}:27017"
+      - "${MONGO_HOST_BIND:-127.0.0.1}:${MONGO_HOST_PORT:-27017}:27017"
 
   # Staging-only: HTTP admin console at http://studentportal.bynrobotics.com:8080
   02_admin_landing_webapp:

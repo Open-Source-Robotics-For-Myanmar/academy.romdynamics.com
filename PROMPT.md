@@ -47,7 +47,7 @@ Phase 2 စတည်ဆောက်ရန်အတွက်၊
 
 -- Phase 3: student_landing_webapp development 
 
-Phase 3 မှာတော့ အခု hardcode လုပ်ထားတဲ့ courses တွေကို 00_api_services_containers/01_mongo_database/database_design/mongodb_database_design_v1/01_Courses_video_list.md နဲ့ 02_diploma_courses.md ထဲကိုထည့်ပါ။ 01_mongo_database/seed_courses.py က အဲဒီနှစ်ဖိုင်ကိုဖတ်ပြီး courses collection ထဲကို seed လုပ်ပါတယ်။ 
+Course တစ်ခုကို Markdown file တစ်ခုစီအဖြစ် `mongodb_database_design_v1/01_courses/` သို့မဟုတ် `02_diploma_courses/` ထဲမှာထားပါ။ `seed_courses.py` က YAML front matter နဲ့ video outline ကိုဖတ်ပြီး courses collection ထဲ sync လုပ်ပါတယ်။
 
 Mobile Phone , Tablet, Laptop Browser တို့မှ သုံးလို့ရအောင် UI,UX responsive ဖြစ်အောင် ဖန်တီးဖို့အတွက် အကောင်းဆုံး Flutter Material 3 ကိုသုံးပေးပါ။ Ref https://www.beercss.com/
 
@@ -96,7 +96,7 @@ Premium Credit Dingar အတိုကောက် (PCD) ဖြစ်ရပါမ
 
 00_api_services_containers/01_mongo_database မှာ database running ဖြစ်နေတဲ့အခါ courses data ကို MongoDB collections ထဲမှာရှိနေရပါမယ်။
 
-00_api_services_containers/01_mongo_database/seed_courses.py ကနေ 01_Courses_video_list.md နဲ့ 02_diploma_courses.md ကို seed လုပ်တယ်ဆိုပါက 
+00_api_services_containers/01_mongo_database/seed_courses.py က course Markdown files တွေကို seed လုပ်တယ်ဆိုပါက
 
 login, logout, signup, တို့ကိုပြန်စစ်ပြီး၊ database နဲ့အလုပ်လုပ်နေသလားဆိုတာကို စစ်ဆေးပြီး database နဲ့ အလုပ်လုပ်နေအောင်ပြင်ဆင်ပါ။ 00_api_services_containers/03_user_authentication/README.md ဖတ်ပါ။ 
 
@@ -150,17 +150,7 @@ admin portal မှာ database backup file ကို download  ချနို�
 student, admin လို့ခွဲထားတာအဆင်ပြေပေမယ့် admin user က all နဲ့ backup လုပ်ချင်တဲ့အခါ နှစ်ခုလုံး backup ဆွဲပေးနိုင်ရမယ်။ ပြီးရင် download ခလုပ်နှိပ်စရာ မလိုပဲ browser က တန်းပြီးဆွဲပေးနိုင်ရမယ်၊ download ခလုပ်လည်းထည့်ပေးထားရမယ်။ 
 
 
-~/Desktop/Git2/academy.romdynamics.com/00_api_services_containers/01_mongo_database/database_design/mongodb_database_design_v1
-
-01_Courses_video_list.md
-02_diploma_courses.md
-
-Course outline အသေးစိတ်ရရှိပါပြီ။ database ထဲကိုစထည့်လို့ရပါပြီ။ အဓိကက Video နာမည်တွေပါ။ ဆိုတော့ Video name တွေကို course outline အနေနဲ့ထည့်ပေးရမှာဖြစ်ပါတယ်။ 
-
-
-diploma_courses.md မှာတော့   module အလိုက် outline တွေကိုထပ်ပြီးပြပေးနိုင်ရမှာဖြစ်ပါတယ်။ 
-
-ဒီ course outline တွေကို admin portal ကနေလည်း ပြင်ဆင်လို့ရရပါမယ်။ 
+`01_courses/` နဲ့ `02_diploma_courses/` အောက်က course တစ်ခုချင်းစီရဲ့ Markdown file ကို source of truth အဖြစ်သုံးပါ။ Video filename တွေကို nested heading outline အဖြစ်သိမ်းပါ။ Diploma files တွေမှာ module အလိုက် outline ကိုသတ်မှတ်ပါ။ Admin panel ကနေ Markdown file အသစ်တည်ဆောက်၊ ပြင်ဆင်ပြီး server folder ထဲသိမ်းနိုင်ရပါမယ်။
 
 
 Phase 10: 
@@ -173,4 +163,4 @@ change တာတွေကိုလည်း database ထဲမှာ record ရ�
 userprofile မှာ ပုံတင်လို့မရပေမယ့် icon လေးတော့ချိန်းခွင့်ပေးထားပါမယ်။ icons အမျိုးအစား ၁၅ မျိုးပေါ့ ကြိုက်တာထည့်နိုင်ပါတယ်။ 
 
 ပြီးတော့အခု user account ဖွင့်လိုက်တာနဲ့ admin dashboard ပေါ်မှာ current user ဘယ်နှစ်ယောက်ဘာညာပြရမယ်။ 
-user ကို manage လုပ်နိုင်ရမယ်၊ အခုက database ထဲမှာ user ရောက်နေပေမယ့် adminportal မှာ user မရှိဘူးပဲပြောနေတယ်။ 
+user ကို manage လုပ်နိုင်ရမယ်၊ အခုက database ထဲမှာ user ရောက်နေပေမယ့် adminportal မှာ user မရှိဘူးပဲပြောနေတယ်။

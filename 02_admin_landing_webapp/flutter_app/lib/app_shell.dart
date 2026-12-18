@@ -30,7 +30,7 @@ class _AdminShellState extends State<AdminShell> {
     'PCD rate',
     'Telegram',
     'Backups',
-    'Course outlines',
+    'Courses',
   ];
 
   static const _icons = <IconData>[
@@ -48,8 +48,10 @@ class _AdminShellState extends State<AdminShell> {
     return LayoutBuilder(
       builder: (context, constraints) {
         final scale = MediaQuery.textScalerOf(context).scale(1.0);
-        final persistent =
-            AdminBreakpoints.usePersistentNav(constraints.maxWidth, scale);
+        final persistent = AdminBreakpoints.usePersistentNav(
+          constraints.maxWidth,
+          scale,
+        );
 
         final destinations = <NavigationRailDestination>[
           for (var i = 0; i < _titles.length; i++)
@@ -146,7 +148,10 @@ class _AdminShellState extends State<AdminShell> {
         return OutlinesPage(api: widget.api);
       case 0:
       default:
-        return DashboardPage(api: widget.api, onNavigate: (index) => setState(() => _selected = index));
+        return DashboardPage(
+          api: widget.api,
+          onNavigate: (index) => setState(() => _selected = index),
+        );
     }
   }
 }

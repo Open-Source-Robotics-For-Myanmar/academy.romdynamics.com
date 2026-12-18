@@ -8,15 +8,14 @@ Set `APP_ENV=staging` or `APP_ENV=production` in `.env` and run `./deploy.sh`. S
 
 ## Course seeding
 
-`00_api_services_containers/01_mongo_database/seed_courses.py` parses the two
-Markdown catalogues in `database_design/mongodb_database_design_v1/`
-(`01_Courses_video_list.md` and `02_diploma_courses.md`) into one document per
-course in the `courses` collection.
+`00_api_services_containers/01_mongo_database/seed_courses.py` reads one
+Markdown file per course from `database_design/mongodb_database_design_v1/01_courses/`
+and `02_diploma_courses/` into the `courses` collection.
 
 - `02_courses` calls the mounted seeder on startup for both new and existing
-  volumes. Seeding is idempotent — outlines edited in the admin console survive
-  restarts. Restart this service after changing a Markdown file. The auth and
-  payment services wait for catalogue readiness. Existing users, rate changes,
+  volumes. Markdown is the source of truth; Admin Markdown saves sync
+  immediately. The auth and payment services wait for catalogue readiness.
+  Existing users, rate changes,
   review records and ledger entries survive this migration.
 - `02_courses/app/catalogue.py` is the Docker entrypoint for courses. The older
   `app/main.py` is unused.

@@ -1,3 +1,4 @@
 fastapi==0.168.0
 uvicorn==0.56.0
 pymongo==4.15.4
+PyYAML==6.0.2

@@ -14,7 +14,7 @@ the Flutter build in `public/`; `02_courses` is the only course data source.
 | `03_user_authentication` | Phase 1 sign-up/sign-in, JWT, login history, Telegram notification |
 | `00_nginx_proxy` | Public gateway; routes `/api/courses/` and `/api/auth/` to their services |
 
-`seed_courses.py` is the single source of truth for course documents. It parses `01_Courses_video_list.md` and `02_diploma_courses.md` in `00_api_services_containers/01_mongo_database/database_design/mongodb_database_design_v1/` and seeds the `courses` collection. Accounts, sessions, payments, reviews, wallets and rates live in their own MongoDB collections. Each course also carries an `outline` with the video file names grouped by folder (diploma courses keep module headings). The course detail page renders it as expandable lists. [Phase 6](../PHASE6.md) explains the payment and approval flow.
+Each Markdown file in `01_mongo_database/database_design/mongodb_database_design_v1/01_courses/` or `02_diploma_courses/` defines one course. `seed_courses.py` syncs those files into the MongoDB `courses` collection. Accounts, sessions, payments, reviews, wallets and rates live in their own MongoDB collections. Each course has an `outline` with video file names grouped by folder (diploma courses keep module headings). The course detail page renders it as expandable lists. [Phase 6](../PHASE6.md) explains the payment and approval flow.
 
 ## Flutter app
 

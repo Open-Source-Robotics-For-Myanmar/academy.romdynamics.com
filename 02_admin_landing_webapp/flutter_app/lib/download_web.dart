@@ -8,7 +8,7 @@ import 'dart:typed_data';
 void downloadBytes(List<int> bytes, String filename) {
   final data = bytes is Uint8List ? bytes : Uint8List.fromList(bytes);
   final url = html.Url.createObjectUrlFromBlob(
-    html.Blob(<dynamic>[data], 'application/sql'),
+    html.Blob(<dynamic>[data], 'application/json'),
   );
   final anchor = html.AnchorElement(href: url)
     ..download = filename
