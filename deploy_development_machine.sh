@@ -24,7 +24,7 @@ if [ ! -f .env ]; then
         fi
     done
     echo "Creating .env from .env.example"
-    cp .env.example .env
+    install -m 600 .env.example .env
 fi
 
 echo "==> Building Flutter web apps"

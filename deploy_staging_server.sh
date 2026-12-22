@@ -12,12 +12,25 @@ trap 'status=$?; echo "ERROR: staging deployment failed (exit ${status})." >&2; 
 
 echo "==> Preparing .env"
 if [ ! -f .env ]; then
-    cp .env.example .env
+    install -m 600 .env.example .env
     echo "Generated .env from .env.example (development defaults)."
 fi
 
-# shellcheck disable=SC1091
-set -a; . ./.env; set +a
+export APP_ENV=staging
+export CONTAINER_PREFIX=staging_
+
+# Compose .env files are data, not shell scripts. Let Compose parse quoted
+# values and legacy unquoted names containing spaces. Only import the keys
+# used by the staging helpers, without evaluating their contents as shell code.
+deploy_env=$(docker compose --env-file .env config --environment |
+    awk -F= '$1 ~ /^(MONGO_DB|MONGO_USER|MONGO_PASSWORD|ADMIN_MONGO_DB|ADMIN_MONGO_USER|ADMIN_MONGO_PASSWORD|ADMIN_EMAIL|ADMIN_PASSWORD|AUTH_SECRET|ADMIN_AUTH_SECRET|STAGING_DOMAIN)$/')
+while IFS= read -r assignment; do
+    if [[ -n "$assignment" ]]; then
+        export "$assignment"
+    fi
+done <<< "$deploy_env"
+unset deploy_env assignment
+
 export MONGO_DB="${MONGO_DB:-romdynamics}"
 export MONGO_USER="${MONGO_USER:-romdynamics}"
 export MONGO_PASSWORD="${MONGO_PASSWORD:-dev-password-change-me}"
@@ -29,8 +42,6 @@ export ADMIN_PASSWORD="${ADMIN_PASSWORD:-dev-admin-password-change-me}"
 export AUTH_SECRET="${AUTH_SECRET:-dev-secret-change-me}"
 export ADMIN_AUTH_SECRET="${ADMIN_AUTH_SECRET:-dev-admin-secret-change-me}"
 export STAGING_DOMAIN="${STAGING_DOMAIN:-studentportal.romdynamics.com}"
-export APP_ENV=staging
-export CONTAINER_PREFIX=staging_
 
 STAGING_NETWORK=romdynamics-phase1_default
 DEV_NETWORK=romdynamics-phase1-dev-db_default
