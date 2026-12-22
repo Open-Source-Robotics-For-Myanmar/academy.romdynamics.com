@@ -6,8 +6,14 @@ import 'time_format.dart';
 import 'widgets.dart';
 
 class MyWalletSection extends StatefulWidget {
-  const MyWalletSection({super.key, required this.token, this.refresh = 0});
+  const MyWalletSection({
+    super.key,
+    required this.token,
+    this.onBalance,
+    this.refresh = 0,
+  });
   final int refresh;
+  final ValueChanged<String?>? onBalance;
 
   final String? token;
 
@@ -50,18 +56,29 @@ class _MyWalletSectionState extends State<MyWalletSection> {
       _busy = true;
       _error = null;
     });
+    var balanceLoaded = false;
     try {
       final api = PortalApi(token);
-      final results = await Future.wait([
-        api.request('/wallet/'),
-        api.request('/pcd/rate'),
-      ]);
+      final wallet = await api.request('/wallet/');
+      if (!mounted || token != widget.token || refresh != widget.refresh) {
+        return;
+      }
+      if (wallet['balance'] == null) {
+        throw const ApiException('Unable to read your balance.');
+      }
+      setState(() {
+        _wallet = wallet;
+        _rate = null;
+      });
+      balanceLoaded = true;
+      widget.onBalance?.call('${pcdValue(wallet['balance'])} PCD');
+      // A rate outage should never hide a student's available credits.
+      final result = await api.request('/pcd/rate');
       if (!mounted || token != widget.token || refresh != widget.refresh) {
         return;
       }
       setState(() {
-        _wallet = results[0];
-        final rate = results[1]['rate'];
+        final rate = result['rate'];
         _rate = rate is Map ? Map<String, dynamic>.from(rate) : null;
         _busy = false;
       });
@@ -69,7 +86,9 @@ class _MyWalletSectionState extends State<MyWalletSection> {
       if (!mounted || token != widget.token || refresh != widget.refresh) {
         return;
       }
+      if (!balanceLoaded) widget.onBalance?.call(null);
       setState(() {
+        if (!balanceLoaded) _wallet = null;
         _error = error.message;
         _busy = false;
       });

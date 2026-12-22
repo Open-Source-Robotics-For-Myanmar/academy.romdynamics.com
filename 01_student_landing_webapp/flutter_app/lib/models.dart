@@ -184,17 +184,24 @@ class User {
   final String? icon;
   final String visibility;
 
+  static bool isEmailName(String value) =>
+      RegExp(r'^[^@\s]+@[^@\s]+$').hasMatch(value);
+
   factory User.fromJson(Map<String, dynamic> json) {
     final idRaw = json['id'] ?? json['user_id'];
     final activeRaw = json['isActive'] ?? json['is_active'];
+    final email = json['email']?.toString().trim() ?? '';
+    // Older cached profiles sometimes stored an email as the display name.
+    final name = [json['username'], json['fullName'], json['full_name']]
+        .whereType<String>()
+        .map((value) => value.trim())
+        .where((value) => value.isNotEmpty && !isEmailName(value))
+        .firstOrNull;
+    final localPart = email.split('@').first;
     return User(
       id: int.tryParse(idRaw?.toString() ?? '') ?? 0,
-      fullName:
-          json['username']?.toString() ??
-          json['fullName']?.toString() ??
-          json['full_name']?.toString() ??
-          'Student',
-      email: json['email']?.toString() ?? '',
+      fullName: name ?? (localPart.isEmpty ? 'Student' : localPart),
+      email: email,
       role: json['role']?.toString() ?? 'STUDENT',
       isActive: activeRaw is bool
           ? activeRaw

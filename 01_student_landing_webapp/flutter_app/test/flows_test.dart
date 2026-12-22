@@ -13,7 +13,7 @@ import 'package:romdynamics_landing/design_system.dart';
 import 'package:romdynamics_landing/course_detail_page.dart';
 import 'package:romdynamics_landing/models.dart';
 import 'package:romdynamics_landing/widgets.dart';
-import 'package:romdynamics_landing/wallet_page.dart';
+import 'package:romdynamics_landing/my_wallet_section.dart';
 import 'package:romdynamics_landing/sign_in_page.dart';
 import 'package:romdynamics_landing/sign_up_page.dart';
 
@@ -301,7 +301,7 @@ void main() {
     await tester.pump();
 
     expect(find.text('Create account'), findsWidgets);
-    expect(find.text('Full name'), findsOneWidget);
+    expect(find.text('Username'), findsOneWidget);
     expect(find.text('Confirm password'), findsOneWidget);
   });
 
@@ -432,10 +432,7 @@ void main() {
         ),
         child: child!,
       ),
-      routes: {
-        '/wallet': (_) => const WalletPage(),
-        '/sign-in': (_) => const SignInPage(),
-      },
+      routes: {'/sign-in': (_) => const SignInPage()},
       home: page,
     ),
   );
@@ -547,7 +544,7 @@ void main() {
       expect(find.byKey(const ValueKey('menu-learning')), findsNothing);
       await tester.tap(find.byKey(const ValueKey('menu-wallet')));
       await tester.pumpAndSettle();
-      expect(find.byType(WalletPage), findsNothing);
+      expect(find.byType(MyWalletSection), findsOneWidget);
       expect(
         find.text('Sign in to see your PCD balance and wallet history.'),
         findsOneWidget,
@@ -705,6 +702,94 @@ void main() {
     },
   );
 
+  test('Profile prefers username and never uses an email as a name', () {
+    final legacy = {
+      'email': 'learner@example.com',
+      'fullName': 'learner@example.com',
+    };
+    expect(User.fromJson(legacy).fullName, 'learner');
+    expect(
+      User.fromJson({...legacy, 'username': '  My Name  '}).fullName,
+      'My Name',
+    );
+    expect(User.fromJson({'username': '', 'full_name': 'Mya'}).fullName, 'Mya');
+  });
+
+  testWidgets(
+    'Unverified courses stay hidden, then a new student can browse and buy',
+    (tester) async {
+      SharedPreferences.setMockInitialValues({});
+      final auth = AuthController(_FakeAuthService());
+      await auth.signIn(email: 'test@example.com', password: 'test');
+      var learning = '{}';
+      await http.runWithClient(
+        () async {
+          await tester.pumpWidget(
+            AuthScope(
+              controller: auth,
+              child: MaterialApp(
+                theme: AppTheme.light(),
+                home: HomePage(
+                  coursesService: _FakeCourseService(_catalogCourses()),
+                ),
+              ),
+            ),
+          );
+          await tester.pumpAndSettle();
+          expect(find.byType(CourseCover), findsNothing);
+          expect(find.text('Could not verify your courses'), findsOneWidget);
+          expect(find.text('Browse courses'), findsNothing);
+          expect(find.text('0 PCD'), findsNWidgets(2));
+
+          learning = '{"items": [], "pending": []}';
+          await tester.tap(find.byTooltip('Refresh My Learning'));
+          await tester.pumpAndSettle();
+          expect(
+            find.text('You haven’t purchased a course yet.'),
+            findsOneWidget,
+          );
+          expect(find.byType(CourseCover), findsNWidgets(3));
+          final browse = find.text('Browse courses');
+          await tester.ensureVisible(browse);
+          await tester.tap(browse);
+          await tester.pumpAndSettle();
+          expect(find.text('Course catalogue').hitTestable(), findsOneWidget);
+          final course = find.text('AI Crash Course');
+          await tester.ensureVisible(course);
+          await tester.tap(course);
+          await tester.pumpAndSettle();
+          final buy = find.text('Buy course');
+          await tester.ensureVisible(buy);
+          await tester.tap(buy);
+          await tester.pumpAndSettle();
+          expect(find.text('Submit for approval'), findsNothing);
+          learning = '{"items":[{"slug":"ai-crash-course","title":"AI Crash Course"}]}';
+          await tester.tap(find.text('Return to dashboard'));
+          await tester.pumpAndSettle();
+          expect(find.text('Open course'), findsOneWidget);
+          expect(find.text('AI Crash Course'), findsOneWidget);
+          expect(find.text('Browse courses'), findsNothing);
+          await tester.pumpWidget(const SizedBox.shrink());
+        },
+        () => MockClient(
+          (request) async => switch (request.url.path) {
+            '/api/wallet/learning' => http.Response(learning, 200),
+            '/api/wallet/' => http.Response('{"balance":0}', 200),
+            '/api/pcd/rate' => http.Response(
+              '{"detail":"Rate unavailable"}',
+              503,
+            ),
+            '/api/payments/checkout' => http.Response(
+              '{"detail":"Already enrolled"}',
+              409,
+            ),
+            _ => http.Response('{"items":[]}', 200),
+          },
+        ),
+      );
+    },
+  );
+
   test('PCD formatting preserves whole credits and fractional units', () {
     expect(pcdValue(0), '0');
     expect(pcdValue(5000), '5000');
@@ -725,12 +810,14 @@ void main() {
             controller: auth,
             child: MaterialApp(
               theme: AppTheme.light(),
-              home: const WalletPage(),
+              home: const Scaffold(body: MyWalletSection(token: 'test-token')),
             ),
           ),
         );
         await tester.pumpAndSettle();
         expect(find.text('100 PCD'), findsOneWidget);
+        await tester.tap(find.text('Recent wallet activity'));
+        await tester.pumpAndSettle();
         expect(find.text('APPROVED'), findsOneWidget);
         expect(find.text('1 PCD = 5000 MMK'), findsOneWidget);
       },
@@ -811,6 +898,7 @@ void main() {
     (const Size(360, 480), 2.0),
     (const Size(820, 1024), 1.0),
     (const Size(1280, 460), 1.0),
+    (const Size(1920, 1080), 1.0),
   ]) {
     testWidgets('Signed-in navigation, inbox and purchases at $size × $scale', (
       tester,
@@ -846,8 +934,21 @@ void main() {
             find.text('Learn by building the machines of tomorrow.'),
             findsNothing,
           );
-          expect(find.text('100.025 PCD'), findsOneWidget);
-          expect(find.byType(CourseCover), findsOneWidget);
+          expect(find.text('100.025 PCD'), findsNWidgets(2));
+          expect(find.byType(CourseCover), findsNWidgets(2));
+          expect(
+            find.byKey(const ValueKey('learning-ai-crash-course')),
+            findsOneWidget,
+          );
+          expect(find.text('AI Crash Course'), findsOneWidget);
+          expect(
+            find.text('Professional Robotic Engineering Diploma'),
+            findsNothing,
+          );
+          expect(find.text('Robotics Developer Class'), findsOneWidget);
+          expect(find.text('Open course'), findsOneWidget);
+          expect(find.text('test@example.com'), findsNothing);
+          expect(find.text('Learning path'), findsNothing);
           expect(find.text('Payment in review'), findsOneWidget);
           final inbox = find.byTooltip('1 unread notifications');
           final pos = tester.getCenter(inbox);
@@ -859,6 +960,13 @@ void main() {
             expect(tester.takeException(), isNull);
           }
 
+          expect(pos.dx, closeTo(size.width - 32, 1));
+          final wallet = find.byKey(const ValueKey('top-wallet'));
+          final balancePosition = tester.getCenter(wallet);
+          await tap(wallet);
+          expect(find.byType(HomePage), findsOneWidget);
+          expect(tester.getCenter(wallet), balancePosition);
+          expect(tester.getCenter(inbox), pos);
           await tap(find.text('Recent wallet activity'));
           expect(find.text('+100.025 PCD'), findsOneWidget);
           await tap(find.text('AI Crash Course'));
@@ -873,6 +981,14 @@ void main() {
           await tap(find.text('Close'));
           await tap(find.byTooltip('Profile: Test User'));
           expect(find.text('Username'), findsOneWidget);
+          expect(
+            find.descendant(
+              of: find.byType(AppBar),
+              matching: find.text('Test User'),
+            ),
+            findsOneWidget,
+          );
+          expect(find.text('Lock & sign out'), findsNothing);
           await tap(find.widgetWithText(OutlinedButton, 'Delete account'));
           tester.view.viewInsets = FakeViewPadding(bottom: size.height * 0.4);
           await tester.pumpAndSettle();

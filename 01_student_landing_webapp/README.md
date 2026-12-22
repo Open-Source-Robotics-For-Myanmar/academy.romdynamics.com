@@ -25,14 +25,17 @@ Each Markdown file in `01_mongo_database/database_design/mongodb_database_design
   stays visible while the catalogue scrolls.
 - At 1000 logical pixels of usable width with normal text scaling, the menu
   becomes a persistent left sidebar. Enlarging text raises that threshold.
-- Wallet opens a separate animated PCD page. The other sidebar actions scroll to their sections.
+- The fixed top bar shows the signed-in student's PCD balance, profile and notifications.
+  Selecting the balance or My Wallet scrolls to wallet activity on the dashboard.
+- My Learning shows enrolled courses and payments under review. Both are excluded
+  from the catalogue until a payment is rejected.
 
 The catalogue is loaded from `/api/courses/`; authentication from
 `/api/auth/signup`, `/api/auth/signin` and `/api/auth/me`. The API base is
 relative, so the app works behind the nginx gateway. A token is persisted with
 `shared_preferences` and restored on startup.
 
-Sign-in returns students to their selected fee. Payment has no named route or menu item. Open course details and choose a fee to continue. Approvals and rate management are available to administrators in Wallet.
+Sign-in returns students to their selected fee. Payment has no named route or menu item. Open course details and choose a fee to continue. Administrators manage approvals and rates in the admin console.
 
 ### Responsive architecture
 

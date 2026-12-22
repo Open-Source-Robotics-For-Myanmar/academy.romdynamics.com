@@ -32,6 +32,7 @@ class _HomePageState extends State<HomePage> {
   bool _learningLoaded = false;
   bool _learningFailed = false;
   int _refresh = 0;
+  String? _balance;
 
   void _refreshAccount() {
     if (!mounted) return;
@@ -57,6 +58,7 @@ class _HomePageState extends State<HomePage> {
     final userId = AuthScope.of(context).user?.id;
     if (userId != _lastUserId) {
       _lastUserId = userId;
+      _balance = null;
       _learningFailed = false;
       _selected = _Destination.dashboard;
       _category = 'All';
@@ -230,9 +232,15 @@ class _HomePageState extends State<HomePage> {
                   child: Column(
                     children: [
                       if (auth.isAuthenticated)
-                        _AccountBar(showMenu: !wide, onUpdate: _refreshAccount)
-                      else if (!wide)
-                        const _BrandRow(),
+                        _AccountBar(
+                          showMenu: !wide,
+                          onUpdate: _refreshAccount,
+                          balance: _balance,
+                          onWallet: () => _scrollTo(_Destination.wallet),
+                        )
+                      else
+                        _BrandRow(showMenu: !wide),
+                      const Divider(height: 1),
                       Expanded(child: _pageContent()),
                     ],
                   ),
@@ -249,7 +257,13 @@ class _HomePageState extends State<HomePage> {
     final auth = AuthScope.of(context);
     final wallet = KeyedSubtree(
       key: _anchors[_Destination.wallet],
-      child: MyWalletSection(token: auth.accessToken, refresh: _refresh),
+      child: MyWalletSection(
+        token: auth.accessToken,
+        refresh: _refresh,
+        onBalance: (balance) {
+          if (_balance != balance) setState(() => _balance = balance);
+        },
+      ),
     );
     return NotificationListener<ScrollEndNotification>(
       onNotification: _onScrollEnd,
@@ -314,8 +328,6 @@ class _HomePageState extends State<HomePage> {
                       ),
                       if (auth.isAuthenticated) ...[
                         const SizedBox(height: AppSpacing.sm),
-                        wallet,
-                        gap,
                         KeyedSubtree(
                           key: _anchors[_Destination.myLearning],
                           child: MyLearningSection(
@@ -336,7 +348,10 @@ class _HomePageState extends State<HomePage> {
                               _learningLoaded = false;
                               _learningFailed = true;
                             }),
-                            onBrowse: () => _scrollTo(_Destination.courses),
+                            onBrowse: () {
+                              _clearFilters();
+                              _scrollTo(_Destination.courses);
+                            },
                             onOpen: (course) => Navigator.of(context).push(
                               MaterialPageRoute<void>(
                                 builder: (_) => CourseDetailPage(
@@ -347,6 +362,8 @@ class _HomePageState extends State<HomePage> {
                             ),
                           ),
                         ),
+                        gap,
+                        wallet,
                       ],
                       gap,
                       KeyedSubtree(
@@ -377,7 +394,7 @@ class _HomePageState extends State<HomePage> {
     );
   }
 
-  void _paymentSubmitted() {
+  void _refreshLearning() {
     if (!mounted) return;
     _refreshAccount();
     WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -389,6 +406,11 @@ class _HomePageState extends State<HomePage> {
     final visible = _filteredCourses;
     final categories = _categories;
     final theme = Theme.of(context);
+    final checking = AuthScope.of(context).isAuthenticated && !_learningLoaded;
+    final allReserved =
+        _ownedCourseSlugs.isNotEmpty &&
+        _search.text.trim().isEmpty &&
+        _category == 'All';
     final search = TextField(
       controller: _search,
       onChanged: (_) => setState(() {}),
@@ -415,7 +437,7 @@ class _HomePageState extends State<HomePage> {
             fontWeight: FontWeight.w700,
           ),
         ),
-        if (!_loading && _error == null)
+        if (!_loading && _error == null && !checking)
           Semantics(
             liveRegion: true,
             label: '${visible.length} courses',
@@ -461,7 +483,7 @@ class _HomePageState extends State<HomePage> {
             );
           },
         ),
-        if (categories.length > 1) ...[
+        if (!checking && categories.length > 1) ...[
           const SizedBox(height: 12),
           LayoutBuilder(
             builder: (context, constraints) {
@@ -546,38 +568,26 @@ class _HomePageState extends State<HomePage> {
               child: const Text('Retry'),
             ),
           )
+        else if (checking)
+          const LoadingState(message: 'Checking your courses…')
+        else if (visible.isEmpty && allReserved)
+          EmptyState(
+            title: 'No more courses available',
+            message: 'Your courses and payments in review are in My Learning.',
+            action: FilledButton.tonal(
+              onPressed: () => _scrollTo(_Destination.myLearning),
+              child: const Text('Go to My Learning'),
+            ),
+          )
         else if (visible.isEmpty)
-          _learningLoaded || !AuthScope.of(context).isAuthenticated
-              ? EmptyState(
-                  title:
-                      _ownedCourseSlugs.isNotEmpty &&
-                          _search.text.trim().isEmpty &&
-                          _category == 'All'
-                      ? 'You already own the available courses'
-                      : 'No courses match that search',
-                  message:
-                      _ownedCourseSlugs.isNotEmpty &&
-                          _search.text.trim().isEmpty &&
-                          _category == 'All'
-                      ? 'Open My Learning to continue with your purchased courses.'
-                      : 'Try a different course, skill, or category, or clear the filters.',
-                  action: FilledButton.tonal(
-                    onPressed:
-                        _ownedCourseSlugs.isNotEmpty &&
-                            _search.text.trim().isEmpty &&
-                            _category == 'All'
-                        ? () => _scrollTo(_Destination.myLearning)
-                        : _clearFilters,
-                    child: Text(
-                      _ownedCourseSlugs.isNotEmpty &&
-                              _search.text.trim().isEmpty &&
-                              _category == 'All'
-                          ? 'Go to My Learning'
-                          : 'Clear filters',
-                    ),
-                  ),
-                )
-              : const LoadingState(message: 'Checking your courses…')
+          EmptyState(
+            title: 'No courses match that search',
+            message: 'Try a different course, skill, or category, or clear the filters.',
+            action: FilledButton.tonal(
+              onPressed: _clearFilters,
+              child: const Text('Clear filters'),
+            ),
+          )
         else
           TweenAnimationBuilder<double>(
             key: ValueKey(_category),
@@ -590,7 +600,7 @@ class _HomePageState extends State<HomePage> {
             ),
             child: _CourseGrid(
               courses: visible,
-              onSubmitted: _paymentSubmitted,
+              onLearningChanged: _refreshLearning,
             ),
           ),
       ],
@@ -936,75 +946,105 @@ class _ContactLine extends StatelessWidget {
 }
 
 class _AccountBar extends StatelessWidget {
-  const _AccountBar({required this.showMenu, required this.onUpdate});
+  const _AccountBar({
+    required this.showMenu,
+    required this.onUpdate,
+    required this.balance,
+    required this.onWallet,
+  });
+
   final bool showMenu;
   final VoidCallback onUpdate;
+  final String? balance;
+  final VoidCallback onWallet;
 
   @override
   Widget build(BuildContext context) {
     final auth = AuthScope.of(context);
     final user = auth.user!;
-    return Material(
-      color: Theme.of(context).colorScheme.surface,
-      child: Column(
+    final theme = Theme.of(context);
+    final width =
+        MediaQuery.sizeOf(context).width / AppBreakpoints.readingScale(context);
+    final stacked = width < 380;
+    final wallet = FilledButton.tonal(
+      key: const ValueKey('top-wallet'),
+      onPressed: onWallet,
+      style: FilledButton.styleFrom(
+        backgroundColor: const Color(0xffeaf2ff),
+        foregroundColor: theme.colorScheme.primary,
+        shape: const StadiumBorder(),
+        padding: const EdgeInsets.symmetric(horizontal: 12),
+        minimumSize: const Size(0, 38),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        spacing: 6,
         children: [
-          ConstrainedBox(
-            constraints: const BoxConstraints(
-              maxWidth: AppBreakpoints.contentMaxWidth,
-            ),
-            child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-              child: Row(
-                children: [
-                  if (showMenu)
-                    IconButton(
-                      tooltip: 'Open menu',
-                      icon: const Icon(Icons.menu_rounded),
-                      onPressed: Scaffold.of(context).openDrawer,
-                    ),
-                  if (showMenu &&
-                      MediaQuery.sizeOf(context).width /
-                              AppBreakpoints.readingScale(context) >
-                          540) ...[
-                    const BrandMark(size: 34),
-                    const SizedBox(width: 10),
-                    const Wordmark(),
-                  ],
-                  Expanded(
-                    child: Align(
-                      alignment: Alignment.centerRight,
-                      child: Tooltip(
-                        message: 'Profile: ${user.fullName}',
-                        child: TextButton(
-                          onPressed: () =>
-                              Navigator.pushNamed(context, '/profile'),
-                          child: Row(
-                            mainAxisSize: MainAxisSize.min,
-                            spacing: 8,
-                            children: [
-                              Avatar(user: user, size: 34),
-                              Flexible(
-                                child: Text(
-                                  user.fullName,
-                                  overflow: TextOverflow.ellipsis,
-                                  maxLines: 1,
-                                ),
-                              ),
-                            ],
-                          ),
-                        ),
-                      ),
-                    ),
-                  ),
-                  StudentNotificationsButton(
-                    token: auth.accessToken!,
-                    onUpdate: onUpdate,
-                  ),
-                ],
+          const Icon(
+            Icons.monetization_on_rounded,
+            color: Color(0xffb57600),
+            size: 20,
+          ),
+          Flexible(
+            child: FittedBox(
+              fit: BoxFit.scaleDown,
+              child: Text(
+                balance ?? 'My Wallet',
+                style: const TextStyle(fontWeight: FontWeight.w800),
               ),
             ),
           ),
-          const Divider(height: 1),
+        ],
+      ),
+    );
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+      child: Column(
+        children: [
+          Row(
+            children: [
+              if (showMenu)
+                IconButton(
+                  tooltip: 'Open menu',
+                  icon: const Icon(Icons.menu_rounded),
+                  onPressed: Scaffold.of(context).openDrawer,
+                ),
+              if (showMenu && width >= 680) ...[
+                const BrandMark(size: 34),
+                const SizedBox(width: 10),
+                const Wordmark(),
+              ],
+              Expanded(
+                child: Row(
+                  mainAxisAlignment: MainAxisAlignment.end,
+                  children: [
+                    if (!stacked) Flexible(flex: 5, child: wallet),
+                    Flexible(
+                      flex: 6,
+                      child: Tooltip(
+                        message: 'Profile: ${user.fullName}',
+                        child: TextButton(
+                          key: const ValueKey('top-profile'),
+                          onPressed: () =>
+                              Navigator.pushNamed(context, '/profile'),
+                          style: TextButton.styleFrom(
+                            foregroundColor: theme.colorScheme.onSurface,
+                            padding: const EdgeInsets.symmetric(horizontal: 10),
+                          ),
+                          child: ProfileIdentity(user: user),
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              StudentNotificationsButton(
+                token: auth.accessToken!,
+                onUpdate: onUpdate,
+              ),
+            ],
+          ),
+          if (stacked) wallet,
         ],
       ),
     );
@@ -1012,7 +1052,8 @@ class _AccountBar extends StatelessWidget {
 }
 
 class _BrandRow extends StatelessWidget {
-  const _BrandRow();
+  const _BrandRow({required this.showMenu});
+  final bool showMenu;
 
   @override
   Widget build(BuildContext context) {
@@ -1055,13 +1096,16 @@ class _BrandRow extends StatelessWidget {
           ),
           child: Row(
             children: [
-              IconButton(
-                tooltip: 'Open menu',
-                icon: const Icon(Icons.menu_rounded),
-                onPressed: Scaffold.of(context).openDrawer,
-              ),
-              const SizedBox(width: 4),
-              Expanded(child: brand),
+              if (showMenu) ...[
+                IconButton(
+                  tooltip: 'Open menu',
+                  icon: const Icon(Icons.menu_rounded),
+                  onPressed: Scaffold.of(context).openDrawer,
+                ),
+                const SizedBox(width: 4),
+                Expanded(child: brand),
+              ] else
+                const Spacer(),
               actions,
             ],
           ),
@@ -1173,8 +1217,8 @@ class _Hero extends StatelessWidget {
 }
 
 class _CourseGrid extends StatelessWidget {
-  const _CourseGrid({required this.courses, required this.onSubmitted});
-  final VoidCallback onSubmitted;
+  const _CourseGrid({required this.courses, required this.onLearningChanged});
+  final VoidCallback onLearningChanged;
   final List<Course> courses;
 
   @override
@@ -1199,7 +1243,7 @@ class _CourseGrid extends StatelessWidget {
                             ? _CourseCard(
                                 key: ValueKey(courses[index].slug),
                                 course: courses[index],
-                                onSubmitted: onSubmitted,
+                                onLearningChanged: onLearningChanged,
                               )
                             : const SizedBox.shrink(),
                       ),
@@ -1217,9 +1261,9 @@ class _CourseCard extends StatefulWidget {
   const _CourseCard({
     super.key,
     required this.course,
-    required this.onSubmitted,
+    required this.onLearningChanged,
   });
-  final VoidCallback onSubmitted;
+  final VoidCallback onLearningChanged;
   final Course course;
   @override
   State<_CourseCard> createState() => _CourseCardState();
@@ -1266,7 +1310,7 @@ class _CourseCardState extends State<_CourseCard> {
             MaterialPageRoute<void>(
               builder: (_) => CourseDetailPage(
                 course: course,
-                onSubmitted: widget.onSubmitted,
+                onLearningChanged: widget.onLearningChanged,
               ),
             ),
           ),
@@ -1424,7 +1468,7 @@ class _StudentMenu extends StatelessWidget {
     final user = auth.user;
     final destinations = [
       _Destination.dashboard,
-      if (user != null) ...[_Destination.wallet, _Destination.myLearning],
+      if (user != null) ...[_Destination.myLearning, _Destination.wallet],
       _Destination.courses,
       if (user == null) _Destination.wallet,
       _Destination.support,
@@ -1560,48 +1604,42 @@ class _StudentMenu extends StatelessWidget {
                           ),
                       ],
                     ),
-                    Column(
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      children: [
-                        const Divider(height: 36),
-                        if (user != null) ...[
-                          if (expanded)
-                            ListTile(
-                              contentPadding: const EdgeInsets.symmetric(
-                                horizontal: 8,
+                    if (modal || user != null)
+                      Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          const Divider(height: 36),
+                          if (user != null) ...[
+                            if (modal)
+                              ListTile(
+                                contentPadding: const EdgeInsets.symmetric(
+                                  horizontal: 8,
+                                ),
+                                leading: Avatar(user: user, size: 34),
+                                title: Text(
+                                  user.fullName,
+                                  maxLines: 2,
+                                  overflow: TextOverflow.ellipsis,
+                                ),
+                                subtitle: const Text('User profile'),
+                                onTap: () => open('/profile'),
                               ),
-                              leading: Avatar(user: user, size: 34),
-                              title: Text(
-                                user.fullName,
-                                maxLines: 2,
-                                overflow: TextOverflow.ellipsis,
+                            if (expanded)
+                              TextButton.icon(
+                                onPressed: () {
+                                  close();
+                                  auth.signOut();
+                                },
+                                icon: const Icon(Icons.logout_rounded),
+                                label: const Text('Sign out'),
+                              )
+                            else
+                              IconButton(
+                                tooltip: 'Sign out',
+                                onPressed: auth.signOut,
+                                icon: const Icon(Icons.logout_rounded),
                               ),
-                              subtitle: const Text('User profile'),
-                              onTap: () => open('/profile'),
-                            )
-                          else
-                            IconButton(
-                              tooltip: 'User profile',
-                              onPressed: () => open('/profile'),
-                              icon: Avatar(user: user, size: 32),
-                            ),
-                          if (expanded)
-                            TextButton.icon(
-                              onPressed: () {
-                                close();
-                                auth.signOut();
-                              },
-                              icon: const Icon(Icons.logout_rounded),
-                              label: const Text('Sign out'),
-                            )
-                          else
-                            IconButton(
-                              tooltip: 'Sign out',
-                              onPressed: auth.signOut,
-                              icon: const Icon(Icons.logout_rounded),
-                            ),
-                        ] else ...[
-                          if (expanded) ...[
+                          ] else ...[
                             FilledButton(
                               onPressed: () => open('/sign-in'),
                               child: const Text('Sign in'),
@@ -1611,21 +1649,9 @@ class _StudentMenu extends StatelessWidget {
                               onPressed: () => open('/sign-up'),
                               child: const Text('Create account'),
                             ),
-                          ] else ...[
-                            IconButton(
-                              tooltip: 'Sign in',
-                              onPressed: () => open('/sign-in'),
-                              icon: const Icon(Icons.login_rounded),
-                            ),
-                            IconButton(
-                              tooltip: 'Create account',
-                              onPressed: () => open('/sign-up'),
-                              icon: const Icon(Icons.person_add_alt_1_rounded),
-                            ),
                           ],
                         ],
-                      ],
-                    ),
+                      ),
                   ],
                 ),
               ),

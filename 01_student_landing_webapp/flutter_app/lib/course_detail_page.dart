@@ -13,10 +13,10 @@ class CourseDetailPage extends StatelessWidget {
     super.key,
     required this.course,
     this.enrolled = false,
-    this.onSubmitted,
+    this.onLearningChanged,
   });
   final bool enrolled;
-  final VoidCallback? onSubmitted;
+  final VoidCallback? onLearningChanged;
 
   final Course course;
 
@@ -230,7 +230,7 @@ class CourseDetailPage extends StatelessWidget {
                                           context,
                                           course,
                                           index,
-                                          onSubmitted: onSubmitted,
+                                          onLearningChanged: onLearningChanged,
                                         ),
                                         icon: const Icon(
                                           Icons.shopping_bag_outlined,

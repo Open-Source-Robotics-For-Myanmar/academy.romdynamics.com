@@ -72,6 +72,7 @@ class _ProfilePageState extends State<ProfilePage> {
       final changes = await api.fetchProfileChanges();
       if (!mounted) return;
       await AuthScope.of(context).applyProfile(user);
+      if (!mounted) return;
       _fullName.text = user.fullName;
       _email.text = user.email;
       _phone.text = user.phoneNumber ?? '';
@@ -182,8 +183,9 @@ class _ProfilePageState extends State<ProfilePage> {
       });
       await auth.applyProfile(updated);
       _changes = await api.fetchProfileChanges();
-      _newPassword.clear();
       if (!mounted) return;
+      _fullName.text = updated.fullName;
+      _newPassword.clear();
       ScaffoldMessenger.of(context)
         ..hideCurrentSnackBar()
         ..showSnackBar(const SnackBar(content: Text('Profile updated.')));
@@ -274,9 +276,10 @@ class _ProfilePageState extends State<ProfilePage> {
     final user = AuthScope.of(context).user;
     return Scaffold(
       appBar: AppBar(
-        title: Text(
-          user?.fullName.isNotEmpty == true ? user!.fullName : 'User profile',
-        ),
+        centerTitle: false,
+        title: user == null
+            ? const Text('User profile')
+            : ProfileIdentity(user: user),
         actions: <Widget>[
           IconButton(
             tooltip: 'Reload',
@@ -319,22 +322,6 @@ class _ProfilePageState extends State<ProfilePage> {
                           child: Column(
                             crossAxisAlignment: CrossAxisAlignment.stretch,
                             children: <Widget>[
-                              Row(
-                                children: <Widget>[
-                                  if (user != null)
-                                    Avatar(user: user, size: 56),
-                                  const SizedBox(width: AppSpacing.md),
-                                  Expanded(
-                                    child: Text(
-                                      user?.fullName ?? 'Student',
-                                      style: Theme.of(context)
-                                          .textTheme
-                                          .titleMedium,
-                                    ),
-                                  ),
-                                ],
-                              ),
-                              const SizedBox(height: AppSpacing.md),
                               Align(
                                 alignment: Alignment.centerLeft,
                                 child: Text(
@@ -368,11 +355,15 @@ class _ProfilePageState extends State<ProfilePage> {
                                         labelText: 'Username',
                                         border: OutlineInputBorder(),
                                       ),
-                                      validator: (value) =>
-                                          (value == null ||
-                                              value.trim().length < 2)
-                                          ? 'Name must have at least two characters.'
-                                          : null,
+                                      validator: (value) {
+                                        if (value == null ||
+                                            value.trim().length < 2) {
+                                          return 'Username must have at least two characters.';
+                                        }
+                                        return User.isEmailName(value.trim())
+                                            ? 'Choose a username instead of an email address.'
+                                            : null;
+                                      },
                                     ),
                                     const SizedBox(height: AppSpacing.md),
                                     TextFormField(
@@ -503,11 +494,6 @@ class _ProfilePageState extends State<ProfilePage> {
                           child: Column(
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
-                              Text(
-                                'Delete account',
-                                style: Theme.of(context).textTheme.titleMedium,
-                              ),
-                              const SizedBox(height: AppSpacing.xs),
                               const Text(
                                 'Your course purchases, wallet balance, and learning history will be kept.',
                               ),

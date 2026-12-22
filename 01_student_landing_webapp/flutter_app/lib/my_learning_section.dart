@@ -6,6 +6,7 @@ import 'api_service.dart';
 import 'design_system.dart';
 import 'models.dart';
 import 'time_format.dart';
+import 'widgets.dart';
 
 class MyLearningSection extends StatefulWidget {
   const MyLearningSection({
@@ -61,14 +62,26 @@ class _MyLearningSectionState extends State<MyLearningSection> {
     try {
       final response = await PortalApi(widget.token)
           .request('/wallet/learning');
-      final raw = response['items'];
-      final rawPending = response['pending'];
-      final items = raw is List
-          ? raw.whereType<Map>().map(Map<String, dynamic>.from).toList()
-          : <Map<String, dynamic>>[];
-      final pending = rawPending is List
-          ? rawPending.whereType<Map>().map(Map<String, dynamic>.from).toList()
-          : <Map<String, dynamic>>[];
+      List<Map<String, dynamic>> readCourses(Object? raw) {
+        if (raw is! List ||
+            raw.any(
+              (item) =>
+                  item is! Map ||
+                  item['slug'] is! String ||
+                  (item['slug'] as String).trim().isEmpty,
+            )) {
+          throw const ApiException(
+            'Unable to verify your courses. Please retry.',
+          );
+        }
+        return raw
+            .map((item) => Map<String, dynamic>.from(item as Map))
+            .toList();
+      }
+
+      final items = readCourses(response['items']);
+      final pending = readCourses(response['pending'] ?? const []);
+      final owned = response['owned_slugs'];
       if (!mounted ||
           request.token != widget.token ||
           request.refresh != widget.refresh) {
@@ -81,8 +94,9 @@ class _MyLearningSectionState extends State<MyLearningSection> {
       });
       widget.onOwnedSlugs(
         {
-          ...items.map((item) => item['slug']?.toString() ?? ''),
-          ...pending.map((item) => item['slug']?.toString() ?? ''),
+          if (owned is List) ...owned.whereType<String>(),
+          ...items.map((item) => item['slug'] as String),
+          ...pending.map((item) => item['slug'] as String),
         }..remove(''),
       );
     } on ApiException catch (error) {
@@ -105,46 +119,48 @@ class _MyLearningSectionState extends State<MyLearningSection> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Card(
-          color: theme.colorScheme.primaryContainer,
-          child: Padding(
-            padding: const EdgeInsets.symmetric(
-              horizontal: AppSpacing.md,
-              vertical: AppSpacing.sm,
+        Row(
+          children: [
+            Container(
+              padding: const EdgeInsets.all(10),
+              decoration: BoxDecoration(
+                color: theme.colorScheme.primary,
+                borderRadius: BorderRadius.circular(AppRadii.sm),
+              ),
+              child: const Icon(Icons.school_rounded, color: Colors.white),
             ),
-            child: Row(
-              children: [
-                Icon(
-                  Icons.school_rounded,
+            const SizedBox(width: 12),
+            Expanded(
+              child: Semantics(
+                header: true,
+                child: Text(
+                  'My Learning',
+                  style: theme.textTheme.headlineMedium?.copyWith(
+                    color: AppColors.ink,
+                    height: 1.15,
+                    letterSpacing: -.6,
+                    fontWeight: FontWeight.w800,
+                  ),
+                ),
+              ),
+            ),
+            if (!_busy &&
+                _items.isNotEmpty &&
+                MediaQuery.sizeOf(context).width /
+                        AppBreakpoints.readingScale(context) >=
+                    480)
+              Text(
+                '${_items.length} ${_items.length == 1 ? "course" : "courses"}',
+                style: theme.textTheme.labelLarge?.copyWith(
                   color: theme.colorScheme.primary,
-                  size: 30,
                 ),
-                const SizedBox(width: AppSpacing.sm),
-                Expanded(
-                  child: Text(
-                    'My Learning',
-                    style: theme.textTheme.headlineSmall?.copyWith(
-                      color: theme.colorScheme.primary,
-                      fontWeight: FontWeight.w800,
-                    ),
-                  ),
-                ),
-                if (_items.isNotEmpty &&
-                    MediaQuery.sizeOf(context).width /
-                            AppBreakpoints.readingScale(context) >=
-                        480)
-                  Chip(
-                    label: Text('${_items.length}'),
-                    visualDensity: VisualDensity.compact,
-                  ),
-                IconButton(
-                  tooltip: 'Refresh My Learning',
-                  onPressed: _busy ? null : _load,
-                  icon: const Icon(Icons.refresh_rounded),
-                ),
-              ],
+              ),
+            IconButton(
+              tooltip: 'Refresh My Learning',
+              onPressed: _busy ? null : _load,
+              icon: const Icon(Icons.refresh_rounded),
             ),
-          ),
+          ],
         ),
         const SizedBox(height: AppSpacing.md),
         if (_busy)
@@ -168,6 +184,7 @@ class _MyLearningSectionState extends State<MyLearningSection> {
           )
         else if (_items.isEmpty && _pending.isEmpty)
           Card(
+            color: const Color(0xfff2f7ff),
             child: Padding(
               padding: const EdgeInsets.all(AppSpacing.lg),
               child: Column(
@@ -175,11 +192,11 @@ class _MyLearningSectionState extends State<MyLearningSection> {
                 children: [
                   Text(
                     'You haven’t purchased a course yet.',
-                    style: theme.textTheme.titleMedium,
+                    style: theme.textTheme.titleLarge,
                   ),
                   const SizedBox(height: AppSpacing.xs),
                   const Text(
-                    'Browse the catalogue and choose a course to get started.',
+                    'Choose a course from the catalogue and buy it to start learning.',
                   ),
                   const SizedBox(height: AppSpacing.sm),
                   FilledButton.icon(
@@ -214,48 +231,15 @@ class _MyLearningSectionState extends State<MyLearningSection> {
                                 (constraints.maxWidth -
                                     AppSpacing.md * (columns - 1)) /
                                 columns,
-                            child: Card(
-                              clipBehavior: Clip.antiAlias,
-                              child: ListTile(
-                                leading: CircleAvatar(
-                                  backgroundColor:
-                                      theme.colorScheme.primaryContainer,
-                                  child: Icon(
-                                    Icons.play_lesson_outlined,
-                                    color: theme.colorScheme.primary,
-                                  ),
-                                ),
-                                title: Text(
-                                  item['title']?.toString() ?? 'Course',
-                                ),
-                                subtitle: Padding(
-                                  padding: const EdgeInsets.only(top: 5),
-                                  child: Text(
-                                    '${item['total_videos'] ?? 0} lessons · Approved'
-                                    '${item['approved_at'] == null ? '' : ' · ${localDateTime(item['approved_at'])}'}',
-                                  ),
-                                ),
-                                trailing: const Icon(
-                                  Icons.chevron_right_rounded,
-                                ),
-                                onTap: () {
-                                  final slug = item['slug']?.toString();
-                                  if (slug == null) return;
-                                  for (final course in widget.courses) {
-                                    if (course.slug == slug) {
-                                      widget.onOpen(course);
-                                      return;
-                                    }
-                                  }
-                                  ScaffoldMessenger.of(context).showSnackBar(
-                                    const SnackBar(
-                                      content: Text(
-                                        'Course details are unavailable. Try again later.',
-                                      ),
-                                    ),
-                                  );
-                                },
-                              ),
+                            child: _LearningCard(
+                              key: ValueKey('learning-${item["slug"]}'),
+                              item: item,
+                              course: widget.courses
+                                  .where(
+                                    (course) => course.slug == item['slug'],
+                                  )
+                                  .firstOrNull,
+                              onOpen: widget.onOpen,
                             ),
                           ),
                       ],
@@ -280,6 +264,96 @@ class _MyLearningSectionState extends State<MyLearningSection> {
             ],
           ),
       ],
+    );
+  }
+}
+
+class _LearningCard extends StatelessWidget {
+  const _LearningCard({
+    super.key,
+    required this.item,
+    required this.course,
+    required this.onOpen,
+  });
+
+  final Map<String, dynamic> item;
+  final Course? course;
+  final ValueChanged<Course> onOpen;
+
+  @override
+  Widget build(BuildContext context) {
+    // Approved courses still have an outline if removed from the public catalogue.
+    final details =
+        course ??
+        Course.fromJson({
+          ...item,
+          'outline': {'sections': item['sections']},
+        });
+    final lessons =
+        item['total_videos'] ??
+        details.outline.fold<int>(0, (total, node) => total + node.videoCount);
+    final theme = Theme.of(context);
+    return Card(
+      clipBehavior: Clip.antiAlias,
+      child: InkWell(
+        onTap: () => onOpen(details),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            CourseCover(course: details, aspectRatio: 2.8),
+            Padding(
+              padding: const EdgeInsets.all(AppSpacing.md),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Wrap(
+                    spacing: 8,
+                    crossAxisAlignment: WrapCrossAlignment.center,
+                    children: [
+                      const Icon(
+                        Icons.check_circle_rounded,
+                        size: 18,
+                        color: AppColors.mint,
+                      ),
+                      Text(
+                        'Enrolled',
+                        style: theme.textTheme.labelLarge?.copyWith(
+                          color: AppColors.mint,
+                        ),
+                      ),
+                      if (lessons != 0)
+                        Text(
+                          '$lessons ${lessons == 1 ? "lesson" : "lessons"}',
+                          style: theme.textTheme.bodySmall,
+                        ),
+                    ],
+                  ),
+                  const SizedBox(height: AppSpacing.sm),
+                  Text(details.title, style: theme.textTheme.titleLarge),
+                  const SizedBox(height: AppSpacing.md),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: Text(
+                          'Open course',
+                          style: theme.textTheme.labelLarge?.copyWith(
+                            color: theme.colorScheme.primary,
+                          ),
+                        ),
+                      ),
+                      Icon(
+                        Icons.arrow_forward_rounded,
+                        color: theme.colorScheme.primary,
+                        size: 20,
+                      ),
+                    ],
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
+      ),
     );
   }
 }

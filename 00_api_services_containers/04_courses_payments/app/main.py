@@ -17,6 +17,9 @@ from pymongo.errors import DuplicateKeyError, PyMongoError
 
 from db import get_db, next_id, utcnow
 
+ACTIVE_STATUSES = ["PENDING", "APPROVED"]
+ALREADY_PURCHASED = "This course is already in My Learning or awaiting payment approval."
+
 
 @asynccontextmanager
 async def lifespan(_: FastAPI):
@@ -28,6 +31,18 @@ async def lifespan(_: FastAPI):
         # Draft rows have transaction_id=None; only submitted identifiers
         # participate in the unique index.
         partialFilterExpression={"transaction_id": {"$type": "string"}},
+    )
+    # Older accounts can have multiple approved receipts for one course.
+    # Check those explicitly and enforce uniqueness for new submissions
+    # atomically, including two drafts submitted from different tabs.
+    db["course_payments"].create_index(
+        [("user_id", 1), ("course_slug", 1)],
+        name="unique_active_course",
+        unique=True,
+        partialFilterExpression={
+            "single_purchase": True,
+            "status": {"$in": ACTIVE_STATUSES},
+        },
     )
     yield
 
@@ -98,12 +113,20 @@ class Selection(BaseModel):
     fee_index: int = Field(ge=0)
 
 
+def check_available(db, user_id, slug):
+    if db["course_payments"].find_one({
+        "user_id": user_id, "course_slug": slug, "status": {"$in": ACTIVE_STATUSES},
+    }, {"_id": 1}):
+        raise HTTPException(409, ALREADY_PURCHASED)
+
+
 @app.post("/checkout", status_code=201)
 def checkout(selection: Selection, user=Depends(student)):
     db = get_db()
     doc = db["courses"].find_one({"slug": selection.course_slug}, {"data": 1, "_id": 0})
     if not doc:
         raise HTTPException(404, "Course not found.")
+    check_available(db, user["id"], selection.course_slug)
     course = doc["data"]
     if course.get("availability") not in ("contact_to_confirm", "open"):
         raise HTTPException(409, "This course is not accepting payments.")
@@ -157,6 +180,7 @@ def draft(db, payment_id, user):
     })
     if not row:
         raise HTTPException(404, "Select a course to start checkout.")
+    check_available(db, user["id"], row["course_slug"])
     return row
 
 
@@ -205,17 +229,21 @@ def submit(payment_id: UUID, receipt: Receipt, user=Depends(student)):
     try:
         with os.fdopen(os.open(path, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600), "wb") as file:
             file.write(image)
-        db["course_payments"].update_one(
-            payment_key(payment, payment_id),
+        updated = db["course_payments"].update_one(
+            {**payment_key(payment, payment_id), "status": "DRAFT", "user_id": user["id"]},
             {"$set": {
+                "single_purchase": True,
                 "transaction_id": receipt.transaction_id,
                 "screenshot_path": path.name,
                 "status": "PENDING",
                 "submitted_at": utcnow(),
             }},
         )
+        if not updated.matched_count:
+            raise HTTPException(409, "This payment has already been submitted.")
     except DuplicateKeyError:
         path.unlink(missing_ok=True)
+        check_available(db, user["id"], payment["course_slug"])
         raise HTTPException(409, "That transaction ID has already been submitted.")
     except Exception:
         path.unlink(missing_ok=True)

@@ -135,19 +135,43 @@ class Avatar extends StatelessWidget {
       ),
       alignment: Alignment.center,
       child: user.icon != null && user.icon!.isNotEmpty
-          ? Icon(iconForName(user.icon), size: size * 0.55,
-              color: scheme.onPrimaryContainer)
+          ? Icon(
+              iconForName(user.icon),
+              size: size * 0.55,
+              color: scheme.onPrimaryContainer,
+            )
           : Text(
-        user.initials,
-        textScaler: TextScaler.noScaling,
-        style: TextStyle(
-          color: scheme.onPrimaryContainer,
-          fontSize: size * 0.38,
-          fontWeight: FontWeight.w800,
-        ),
-      ),
+              user.initials,
+              textScaler: TextScaler.noScaling,
+              style: TextStyle(
+                color: scheme.onPrimaryContainer,
+                fontSize: size * 0.38,
+                fontWeight: FontWeight.w800,
+              ),
+            ),
     );
   }
+}
+
+class ProfileIdentity extends StatelessWidget {
+  const ProfileIdentity({super.key, required this.user});
+  final User user;
+
+  @override
+  Widget build(BuildContext context) => Row(
+    mainAxisSize: MainAxisSize.min,
+    spacing: 8,
+    children: [
+      Avatar(user: user, size: 34),
+      Flexible(
+        child: Text(
+          user.fullName,
+          overflow: TextOverflow.ellipsis,
+          maxLines: 1,
+        ),
+      ),
+    ],
+  );
 }
 
 class SectionHeader extends StatelessWidget {
@@ -344,6 +368,16 @@ class AuthShell extends StatelessWidget {
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
     return Scaffold(
+      appBar: AppBar(
+        centerTitle: false,
+        title: const Row(
+          children: [
+            BrandMark(size: 36),
+            SizedBox(width: 12),
+            Flexible(child: Wordmark()),
+          ],
+        ),
+      ),
       body: SafeArea(
         child: LayoutBuilder(
           builder: (context, constraints) {
@@ -367,15 +401,6 @@ class AuthShell extends StatelessWidget {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
-                      Row(
-                        children: [
-                          if (Navigator.canPop(context)) const BackButton(),
-                          const BrandMark(size: 36),
-                          const SizedBox(width: 12),
-                          const Flexible(child: Wordmark()),
-                        ],
-                      ),
-                      const SizedBox(height: AppSpacing.md),
                       if (wide)
                         Row(
                           children: [

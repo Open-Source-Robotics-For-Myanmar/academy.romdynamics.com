@@ -81,6 +81,7 @@ api("POST","payments/checkout",token,status=409,course_slug="ai-engineering",fee
 quote = api("POST","payments/checkout",token,status=201,**selection)
 assert quote["amount_mmk"] == 500000 and float(quote["pcd"]) == 100
 pid = quote["id"]
+other_draft = api("POST","payments/checkout",token,status=201,**selection)["id"]
 for i in [0,1]:
     assert api("GET",f"payments/{pid}/info/{i}",token).startswith(b"\xff\xd8")
 api("GET",f"payments/{pid}/info/0",other,status=404)
@@ -90,6 +91,11 @@ receipt = dict(transaction_id="TX-0001",screenshot=base64.b64encode(b.getvalue()
 api("POST",f"payments/{pid}/submit",token,status=422,transaction_id="ABC",screenshot="AAAA")
 api("POST",f"payments/{pid}/submit",other,status=404,**receipt)
 assert api("POST",f"payments/{pid}/submit",token,**receipt)["notified"]
+api("POST","payments/checkout",token,status=409,**selection)
+api("GET",f"payments/{other_draft}/info/0",token,status=409)
+api("POST",f"payments/{other_draft}/submit",token,status=409,
+    **dict(receipt, transaction_id="TX-DUPLICATE"))
+assert "ai-crash-course" in api("GET","wallet/learning",token)["owned_slugs"]
 assert "sendPhoto" in httpx.post("http://botmock:8000/events").json()["result"]
 api("GET",f"payments/{pid}/receipt",token,status=403)
 assert api("GET",f"payments/{pid}/receipt",other).startswith(b"\xff\xd8")
@@ -117,7 +123,11 @@ assert any(item["slug"] == "ai-crash-course" for item in learning)
 notice = api("GET","wallet/notifications",token)
 assert notice["unread"] >= 1
 assert any(item["type"] == "PAYMENT_APPROVED" for item in notice["items"])
-q = api("POST","payments/checkout",token,status=201,**selection)
+api("POST","payments/checkout",token,status=409,**selection)
+api("POST",f"payments/{other_draft}/submit",token,status=409,
+    **dict(receipt, transaction_id="TX-DUPLICATE"))
+second_course = {"course_slug":"embedded-linux","fee_index":0}
+q = api("POST","payments/checkout",token,status=201,**second_course)
 assert float(q["pcd"]) == 50
 api("POST",f"payments/{q['id']}/submit",token,status=409,**receipt)
 receipt["transaction_id"]="TX-0002"
@@ -128,7 +138,7 @@ assert not api("GET","payments/pending",other)["items"]
 assert api("GET","wallet/",other)["balance"] == 0
 
 # The admin console review path creates the same student credit and notice.
-admin_purchase = api("POST","payments/checkout",token,status=201,**selection)
+admin_purchase = api("POST","payments/checkout",token,status=201,**second_course)
 admin_receipt = dict(receipt, transaction_id="TX-ADMIN-1")
 api("POST",f"payments/{admin_purchase['id']}/submit",token,**admin_receipt)
 admin_review = api(
@@ -272,7 +282,8 @@ assert any(c["field"] == "icon" for c in detail["changes"])
 
 
 # Admin console reviews a payment directly (no student-id collision).
-admin_checkout = api("POST","payments/checkout",token,status=201,**selection)
+admin_checkout = api("POST","payments/checkout",token,status=201,
+                     course_slug="embedded-controller-stm32",fee_index=0)
 receipt["transaction_id"]="TX-ADMIN-CONSOLE"
 api("POST","payments/%s/submit" % admin_checkout["id"],token,**receipt)
 api("POST","admin/payments/%s/review" % admin_checkout["id"],adm,decision="APPROVED")

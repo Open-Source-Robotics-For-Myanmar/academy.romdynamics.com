@@ -3,6 +3,7 @@
 import 'package:flutter/material.dart';
 
 import 'auth_controller.dart';
+import 'models.dart';
 import 'widgets.dart';
 
 class SignUpPage extends StatefulWidget {
@@ -113,12 +114,15 @@ class _SignUpPageState extends State<SignUpPage> {
               textInputAction: TextInputAction.next,
               autofillHints: const [AutofillHints.name],
               decoration: const InputDecoration(
-                labelText: 'Full name',
+                labelText: 'Username',
                 prefixIcon: Icon(Icons.person_outline),
               ),
               validator: (value) {
                 final name = value?.trim() ?? '';
                 if (name.isEmpty) return 'Name is required.';
+                if (User.isEmailName(name)) {
+                  return 'Choose a username instead of an email address.';
+                }
                 if (name.length < 2) return 'Enter at least 2 characters.';
                 return null;
               },
