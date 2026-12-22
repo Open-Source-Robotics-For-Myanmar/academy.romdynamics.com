@@ -7,6 +7,7 @@ import 'pages/users_page.dart';
 import 'pages/payments_page.dart';
 import 'pages/rate_page.dart';
 import 'pages/telegram_page.dart';
+import 'pages/email_page.dart';
 import 'pages/backups_page.dart';
 import 'pages/outlines_page.dart';
 
@@ -38,6 +39,7 @@ class _AdminShellState extends State<AdminShell> {
     'Payments',
     'PCD rate',
     'Telegram',
+    'Email',
     'Backups',
     'Courses',
   ];
@@ -48,6 +50,7 @@ class _AdminShellState extends State<AdminShell> {
     Icons.receipt_long_outlined,
     Icons.currency_exchange_outlined,
     Icons.telegram,
+    Icons.email_outlined,
     Icons.backup_outlined,
     Icons.video_collection_outlined,
   ];
@@ -187,8 +190,10 @@ class _AdminShellState extends State<AdminShell> {
       case 4:
         return TelegramPage(api: widget.api);
       case 5:
-        return BackupsPage(api: widget.api);
+        return EmailPage(api: widget.api);
       case 6:
+        return BackupsPage(api: widget.api);
+      case 7:
         return OutlinesPage(api: widget.api);
       case 0:
       default:

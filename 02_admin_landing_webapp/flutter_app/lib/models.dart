@@ -163,6 +163,57 @@ class TelegramStatus {
   }
 }
 
+class EmailSettings {
+  final bool configured;
+  final String host;
+  final int port;
+  final String security;
+  final String username;
+  final bool passwordSet;
+  final String fromEmail;
+  final String fromName;
+  final String replyTo;
+  final int timeoutSeconds;
+  final String? updatedAt;
+
+  const EmailSettings({
+    required this.configured,
+    required this.host,
+    required this.port,
+    required this.security,
+    required this.username,
+    required this.passwordSet,
+    required this.fromEmail,
+    required this.fromName,
+    required this.replyTo,
+    required this.timeoutSeconds,
+    this.updatedAt,
+  });
+
+  factory EmailSettings.fromJson(dynamic json) {
+    final map = json is Map ? json : <dynamic, dynamic>{};
+    return EmailSettings(
+      configured: _flag(map['configured']),
+      host: _text(map['host']),
+      port: map['port'] is num
+          ? (map['port'] as num).toInt()
+          : int.tryParse(_text(map['port'])) ?? 587,
+      security: _text(map['security']).isEmpty
+          ? 'starttls'
+          : _text(map['security']),
+      username: _text(map['username']),
+      passwordSet: _flag(map['password_set']),
+      fromEmail: _text(map['from_email']),
+      fromName: _text(map['from_name']),
+      replyTo: _text(map['reply_to']),
+      timeoutSeconds: map['timeout_seconds'] is num
+          ? (map['timeout_seconds'] as num).toInt()
+          : int.tryParse(_text(map['timeout_seconds'])) ?? 15,
+      updatedAt: map['updated_at']?.toString(),
+    );
+  }
+}
+
 List<T> _rows<T>(dynamic data, T Function(dynamic) build) {
   final source = data is Map
       ? data['items'] ?? data['users'] ?? data['payments']

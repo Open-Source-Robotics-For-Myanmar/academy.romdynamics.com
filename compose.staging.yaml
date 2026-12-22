@@ -13,7 +13,6 @@ services:
     ports:
       - "${MONGO_HOST_BIND:-127.0.0.1}:${MONGO_HOST_PORT:-27017}:27017"
 
-  # Staging-only: HTTP admin console at http://studentportal.bynrobotics.com:8080
-  02_admin_landing_webapp:
-    ports:
-      - "${ADMIN_HTTP_PORT:-8080}:8080"
+  # Admin console is reached only through 09_tailscale_vpn_tunnel on the
+  # tailnet; no host port is published in staging.
+  02_admin_landing_webapp: {}

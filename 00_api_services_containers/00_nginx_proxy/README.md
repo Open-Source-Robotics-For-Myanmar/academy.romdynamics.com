@@ -26,4 +26,4 @@ APP_ENV=production docker compose config --quiet
 curl -f -H 'Host: studentportal.bynrobotics.com' http://localhost/api/pcd/rate
 ```
 
-`proxy_locations.conf` routes courses, authentication, payments, wallet and PCD requests. Only the Telegram health endpoint is public. The payment decision endpoint for Telegram is internal.
+`proxy_locations.conf` routes courses, authentication, payments, wallet and PCD requests. Only the Telegram health endpoint is public. The payment decision endpoint for Telegram is internal. The admin console and all `/api/admin/*` routes are not exposed here: they are reachable only through `09_tailscale_vpn_tunnel` -> `02_admin_landing_webapp`.

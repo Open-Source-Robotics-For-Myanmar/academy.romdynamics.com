@@ -8,8 +8,6 @@ services:
   # Intentionally empty: the dev machine does not publish MongoDB.
   01_mongo_database: {}
 
-  # Development: publish the admin console on the host so it is reachable at
-  # http://localhost:8080 (the gateway only serves the student portal on 80).
-  02_admin_landing_webapp:
-    ports:
-      - "${ADMIN_HTTP_PORT:-8080}:8080"
+  # Admin console is reached only through 09_tailscale_vpn_tunnel on the
+  # tailnet; no host port is published in development.
+  02_admin_landing_webapp: {}

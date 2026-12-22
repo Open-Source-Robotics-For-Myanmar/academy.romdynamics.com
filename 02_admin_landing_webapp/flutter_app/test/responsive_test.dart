@@ -69,6 +69,19 @@ class _Api extends AdminApiService {
       TelegramStatus.fromJson({'configured': true});
 
   @override
+  Future<EmailSettings> emailSettings() async => EmailSettings.fromJson({
+    'configured': true,
+    'host': 'smtp.example.test',
+    'port': 587,
+    'security': 'starttls',
+    'username': 'academy@romdynamics.com',
+    'password_set': true,
+    'from_email': 'academy@romdynamics.com',
+    'from_name': 'ROM Dynamics Academy',
+    'timeout_seconds': 15,
+  });
+
+  @override
   Future<List<BackupFile>> backups() async => [
     BackupFile.fromJson({
       'name': 'student-20261202T090722-0123456789abcdef.json',
@@ -171,6 +184,8 @@ void main() {
       expect(api.reviews, 0);
       await navigate('PCD rate');
       await navigate('Telegram');
+      await navigate('Email');
+      expect(find.text('SMTP configuration'), findsOneWidget);
       await navigate('Backups');
       await tap(find.text('Restore'));
       await tap(find.text('Cancel'));

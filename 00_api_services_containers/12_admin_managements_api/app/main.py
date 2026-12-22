@@ -21,7 +21,7 @@ import httpx
 from bson import json_util
 from fastapi import Depends, FastAPI, Header, HTTPException, Query
 from fastapi.responses import Response
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator
 from pymongo import ReturnDocument
 
 from db import get_db, next_id, utcnow
@@ -45,6 +45,12 @@ DATABASES = {
     "student": os.getenv("STUDENT_DATABASE_URL") or os.getenv("DATABASE_URL", ""),
     "admin": os.getenv("ADMIN_DATABASE_URL", ""),
 }
+EMAIL_SENDER_URL = os.getenv(
+    "EMAIL_SENDER_URL", "http://10_email_sender:8000"
+).rstrip("/")
+EMAIL_SETTINGS_COLLECTION = "email_settings"
+EMAIL_SETTINGS_ID = "smtp"
+EMAIL_RE = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
 
 
 class BackupRequest(BaseModel):
@@ -585,6 +591,215 @@ def save_course_outline(
 # ---------------------------------------------------------------------------
 # User/payment management for the admin console (student portal database)
 # ---------------------------------------------------------------------------
+
+
+# ---------------------------------------------------------------------------
+# Email client / SMTP settings (stored in the private admin database)
+# ---------------------------------------------------------------------------
+
+
+def _email_defaults() -> dict[str, Any]:
+    try:
+        port = int(os.getenv("EMAIL_SMTP_PORT", "587") or 587)
+    except ValueError:
+        port = 587
+    try:
+        timeout = int(os.getenv("EMAIL_TIMEOUT_SECONDS", "15") or 15)
+    except ValueError:
+        timeout = 15
+    security = (os.getenv("EMAIL_SMTP_SECURITY", "starttls") or "starttls").strip().lower()
+    if security not in ("starttls", "ssl", "none"):
+        security = "starttls"
+    return {
+        "_id": EMAIL_SETTINGS_ID,
+        "host": os.getenv("EMAIL_SMTP_HOST", "").strip(),
+        "port": port,
+        "security": security,
+        "username": os.getenv("EMAIL_SMTP_USERNAME", "academy@romdynamics.com").strip(),
+        "password": os.getenv("EMAIL_SMTP_PASSWORD", ""),
+        "from_email": os.getenv("EMAIL_FROM_EMAIL", "academy@romdynamics.com").strip(),
+        "from_name": os.getenv("EMAIL_FROM_NAME", "ROM Dynamics Academy").strip(),
+        "reply_to": os.getenv("EMAIL_REPLY_TO", "").strip(),
+        "timeout_seconds": timeout,
+        "updated_at": None,
+        "updated_by": None,
+    }
+
+
+def email_settings_doc(db) -> dict[str, Any]:
+    db[EMAIL_SETTINGS_COLLECTION].update_one(
+        {"_id": EMAIL_SETTINGS_ID},
+        {"$setOnInsert": _email_defaults()},
+        upsert=True,
+    )
+    return db[EMAIL_SETTINGS_COLLECTION].find_one({"_id": EMAIL_SETTINGS_ID}) or _email_defaults()
+
+
+def public_email_settings(doc: dict[str, Any]) -> dict[str, Any]:
+    configured = bool(
+        str(doc.get("host") or "").strip()
+        and str(doc.get("username") or "").strip()
+        and str(doc.get("password") or "")
+        and EMAIL_RE.fullmatch(str(doc.get("from_email") or "").strip())
+    )
+    return {
+        "configured": configured,
+        "host": str(doc.get("host") or ""),
+        "port": int(doc.get("port") or 587),
+        "security": str(doc.get("security") or "starttls"),
+        "username": str(doc.get("username") or ""),
+        "password_set": bool(doc.get("password")),
+        "from_email": str(doc.get("from_email") or ""),
+        "from_name": str(doc.get("from_name") or ""),
+        "reply_to": str(doc.get("reply_to") or ""),
+        "timeout_seconds": int(doc.get("timeout_seconds") or 15),
+        "updated_at": (
+            doc["updated_at"].isoformat() if doc.get("updated_at") else None
+        ),
+        "updated_by": doc.get("updated_by"),
+    }
+
+
+class EmailSettingsRequest(BaseModel):
+    host: str = Field(min_length=1, max_length=255)
+    port: int = Field(ge=1, le=65535)
+    security: Literal["starttls", "ssl", "none"] = "starttls"
+    username: str = Field(min_length=1, max_length=254)
+    password: str | None = Field(default=None, max_length=1024)
+    from_email: str = Field(min_length=3, max_length=254)
+    from_name: str = Field(default="", max_length=200)
+    reply_to: str = Field(default="", max_length=254)
+    timeout_seconds: int = Field(default=15, ge=3, le=120)
+
+    @field_validator("host")
+    @classmethod
+    def valid_host(cls, value: str) -> str:
+        value = value.strip()
+        if not value or any(char.isspace() or char in "/\\@" for char in value):
+            raise ValueError("Enter a valid SMTP hostname.")
+        return value
+
+    @field_validator("username")
+    @classmethod
+    def valid_username(cls, value: str) -> str:
+        value = value.strip()
+        if not value:
+            raise ValueError("SMTP username is required.")
+        return value
+
+    @field_validator("from_email")
+    @classmethod
+    def valid_from_email(cls, value: str) -> str:
+        value = value.strip().lower()
+        if not EMAIL_RE.fullmatch(value):
+            raise ValueError("Enter a valid sender email address.")
+        return value
+
+    @field_validator("from_name", "reply_to")
+    @classmethod
+    def strip_text(cls, value: str) -> str:
+        return value.strip()
+
+    @field_validator("reply_to")
+    @classmethod
+    def valid_reply_to(cls, value: str) -> str:
+        if value and not EMAIL_RE.fullmatch(value):
+            raise ValueError("Enter a valid reply-to email address.")
+        return value
+
+
+class EmailTestRequest(BaseModel):
+    to: str = Field(min_length=3, max_length=254)
+    subject: str = Field(
+        default="ROM Dynamics Academy email test", min_length=1, max_length=200
+    )
+    message: str = Field(
+        default="This is a test email from the ROM Dynamics Academy admin console.",
+        max_length=10_000,
+    )
+
+    @field_validator("to")
+    @classmethod
+    def valid_to(cls, value: str) -> str:
+        value = value.strip().lower()
+        if not EMAIL_RE.fullmatch(value):
+            raise ValueError("Enter a valid recipient email address.")
+        return value
+
+
+class EmailSendRequest(EmailTestRequest):
+    subject: str = Field(min_length=1, max_length=200)
+    message: str = Field(min_length=1, max_length=10_000)
+
+
+def _deliver_email(to: str, subject: str, message: str) -> dict[str, Any]:
+    try:
+        response = httpx.post(
+            f"{EMAIL_SENDER_URL}/send",
+            json={"to": [to], "subject": subject, "text": message},
+            timeout=30,
+        )
+    except httpx.HTTPError:
+        raise HTTPException(502, "Email sender service is unavailable.")
+    if response.status_code >= 400:
+        detail = "Email could not be sent. Check the SMTP settings."
+        try:
+            body = response.json()
+            if isinstance(body, dict) and body.get("detail"):
+                detail = str(body["detail"])
+        except ValueError:
+            pass
+        raise HTTPException(502, detail)
+    try:
+        return response.json()
+    except ValueError:
+        return {"ok": True}
+
+
+@app.get("/email/settings")
+def get_email_settings(_admin=Depends(require_admin)):
+    return public_email_settings(email_settings_doc(managed_db("admin")))
+
+
+@app.put("/email/settings")
+def save_email_settings(
+    payload: EmailSettingsRequest, admin=Depends(require_admin)
+):
+    db = managed_db("admin")
+    existing = email_settings_doc(db)
+    password = payload.password
+    if not password:
+        password = str(existing.get("password") or "")
+    if not password:
+        raise HTTPException(422, "SMTP password is required.")
+    updated = {
+        "host": payload.host,
+        "port": payload.port,
+        "security": payload.security,
+        "username": payload.username,
+        "password": password,
+        "from_email": payload.from_email,
+        "from_name": payload.from_name,
+        "reply_to": payload.reply_to,
+        "timeout_seconds": payload.timeout_seconds,
+        "updated_at": utcnow(),
+        "updated_by": int(admin["id"]),
+    }
+    db[EMAIL_SETTINGS_COLLECTION].update_one(
+        {"_id": EMAIL_SETTINGS_ID}, {"$set": updated}, upsert=True
+    )
+    doc = db[EMAIL_SETTINGS_COLLECTION].find_one({"_id": EMAIL_SETTINGS_ID})
+    return public_email_settings(doc or updated)
+
+
+@app.post("/email/test")
+def send_test_email(payload: EmailTestRequest, _admin=Depends(require_admin)):
+    return _deliver_email(payload.to, payload.subject, payload.message)
+
+
+@app.post("/email/send")
+def send_email(payload: EmailSendRequest, _admin=Depends(require_admin)):
+    return _deliver_email(payload.to, payload.subject, payload.message)
 
 
 @app.get("/summary")

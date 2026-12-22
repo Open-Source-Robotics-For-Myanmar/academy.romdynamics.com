@@ -51,9 +51,9 @@ The webapp now runs as its own container, mirroring `01_student_landing_webapp`:
 
 | File | Responsibility |
 | --- | --- |
-| `Dockerfile`, `nginx.conf` | `nginx:1.28-alpine`, static SPA on 8080, `/health`, `/api/` forwarded to `00_nginx_proxy` |
+| `Dockerfile`, `nginx.conf` | `nginx:1.28-alpine`, static SPA on 8080, `/health`, admin `/api/` forwarded directly to the internal admin services |
 | `build.sh` | `flutter build web --release --no-web-resources-cdn` → `public/` (the image copies `public/`) |
-| `flutter_app/lib/` | Material 3 admin console: responsive drawer/rail shell, overview, users, payments, PCD rate and Telegram pages |
+| `flutter_app/lib/` | Material 3 admin console: responsive drawer/rail shell, overview, users, payments, PCD rate, Telegram, Email, backups and courses pages |
 | `compose.yaml` | `02_admin_landing_webapp` service, container name `02_admin_landing_webapp` |
 
 Build and run:
@@ -67,14 +67,29 @@ APP_ENV=staging docker compose up -d --build 02_admin_landing_webapp
 `toolbox-pub` volume for the pub cache, and copies the resulting `build/web/`
 into `public/` so the container only needs static files.
 
-Staging publishes plain HTTP on host port `8080` (override with `ADMIN_HTTP_PORT`
-in `.env`), so `http://studentportal.bynrobotics.com:8080` works without TLS.
-Production and development intentionally publish no host port.
+No environment publishes the admin console on a host port. It is reachable only
+through the tailnet served by `00_api_services_containers/09_tailscale_vpn_tunnel`
+(`tailscale serve`, no Funnel). The public `00_nginx_proxy` gateway also returns
+404 for `/api/admin/`; the admin nginx proxies `/api/admin/auth/` to
+`11_admin_authentication`, `/api/admin/` to `12_admin_managements_api` and
+`/api/pcd/` to `07_premium_credit_dingar` directly inside the Compose network.
+See `00_api_services_containers/09_tailscale_vpn_tunnel/README.md` for setup.
 
 Responsive architecture follows the student app: `LayoutBuilder` measures the
 available space, `MediaQuery.textScalerOf` raises the rail threshold when text
 is enlarged, and `Wrap`/`ConstrainedBox`/`Expanded` size cards from the parent
 instead of fixed pixels.
+
+### Email client
+
+The **Email** page configures the MXroute SMTP account for
+`academy@romdynamics.com` and sends email from the admin console. Settings are
+stored in `13_admin_mongo_database.email_settings` (`_id: "smtp"`) through
+`12_admin_managements_api`; the password is write-only in the API. The actual
+SMTP delivery is performed by `00_api_services_containers/10_email_sender`.
+Enter the MXroute control panel's SMTP host, port (587 STARTTLS or 465 SSL/TLS),
+mailbox password and sender details, then save. See
+`00_api_services_containers/10_email_sender/README.md`.
 
 ### Database backup and restore
 

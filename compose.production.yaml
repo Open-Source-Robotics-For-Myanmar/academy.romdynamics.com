@@ -21,5 +21,6 @@ services:
   # Intentionally empty: production never publishes MongoDB to the host.
   01_mongo_database: {}
 
-  # The admin console will be exposed through a private tunnel in a later phase.
+  # Admin console is reached only through 09_tailscale_vpn_tunnel; no host
+  # port is published in production either.
   02_admin_landing_webapp: {}

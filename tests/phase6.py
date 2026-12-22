@@ -19,6 +19,7 @@ def run(certs):
     # volumes from the running development/staging MongoDB data.
     volumes["phase1_admin_mongo_data"]["name"] = f"{project}-admin-mongo"
     volumes["phase1_admin_backups"]["name"] = f"{project}-admin-backups"
+    volumes["phase1_tailscale_state"]["name"] = f"{project}-tailscale"
     config = {"services": services, "volumes": volumes,
               "networks":{"default":{"internal":True}}}
     assert [p["published"] for p in services["00_nginx_proxy"]["ports"]] == ["80"]

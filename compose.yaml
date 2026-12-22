@@ -77,10 +77,18 @@ services:
     image: romrobotics/academy:02_admin_landing_webapp
     container_name: ${CONTAINER_PREFIX:-staging_}02_admin_landing_webapp
     environment: *utc-environment
-    # Only staging publishes the HTTP console on host port 8080.
+    # The admin console is never published on a host port. It is reached only
+    # through 09_tailscale_vpn_tunnel on the tailnet.
     extends:
       file: compose.${APP_ENV:-staging}.yaml
       service: 02_admin_landing_webapp
+    depends_on:
+      07_premium_credit_dingar:
+        condition: service_healthy
+      11_admin_authentication:
+        condition: service_healthy
+      12_admin_managements_api:
+        condition: service_healthy
     restart: unless-stopped
 
   01_mongo_database:
@@ -246,6 +254,7 @@ services:
       STUDENT_DATABASE_URL: *database-url
       ADMIN_DATABASE_URL: *admin-database-url
       AUTH_SERVICE_URL: http://11_admin_authentication:8000
+      EMAIL_SENDER_URL: http://10_email_sender:8000
       COURSE_DATA_DIR: /course_data
     volumes:
       - phase1_admin_backups:/backups
@@ -255,9 +264,67 @@ services:
     depends_on:
       01_mongo_database:
         condition: service_healthy
+      10_email_sender:
+        condition: service_healthy
       11_admin_authentication:
         condition: service_healthy
       13_admin_mongo_database:
+        condition: service_healthy
+    restart: unless-stopped
+
+  10_email_sender:
+    build: ./00_api_services_containers/10_email_sender
+    image: romrobotics/academy:10_email_sender
+    container_name: ${CONTAINER_PREFIX:-staging_}10_email_sender
+    environment:
+      <<: *utc-environment
+      ADMIN_DATABASE_URL: *admin-database-url
+      EMAIL_SMTP_HOST: ${EMAIL_SMTP_HOST:-}
+      EMAIL_SMTP_PORT: ${EMAIL_SMTP_PORT:-587}
+      EMAIL_SMTP_SECURITY: ${EMAIL_SMTP_SECURITY:-starttls}
+      EMAIL_SMTP_USERNAME: ${EMAIL_SMTP_USERNAME:-academy@romdynamics.com}
+      EMAIL_SMTP_PASSWORD: ${EMAIL_SMTP_PASSWORD:-}
+      EMAIL_FROM_EMAIL: ${EMAIL_FROM_EMAIL:-academy@romdynamics.com}
+      EMAIL_FROM_NAME: ${EMAIL_FROM_NAME:-ROM Dynamics Academy}
+      EMAIL_REPLY_TO: ${EMAIL_REPLY_TO:-}
+      EMAIL_TIMEOUT_SECONDS: ${EMAIL_TIMEOUT_SECONDS:-15}
+    volumes:
+      - ./00_api_services_containers/shared/db.py:/app/db.py:ro
+    depends_on:
+      13_admin_mongo_database:
+        condition: service_healthy
+    restart: unless-stopped
+
+  09_tailscale_vpn_tunnel:
+    build: ./00_api_services_containers/09_tailscale_vpn_tunnel
+    image: romrobotics/academy:09_tailscale_vpn_tunnel
+    container_name: ${CONTAINER_PREFIX:-staging_}09_tailscale_vpn_tunnel
+    environment:
+      <<: *utc-environment
+      TAILSCALE_AUTHKEY: ${TAILSCALE_AUTHKEY:-}
+      TAILSCALE_HOSTNAME: ${TAILSCALE_HOSTNAME:-romdynamics-academy-admin}
+      TAILSCALE_SERVE_TARGET: http://02_admin_landing_webapp:8080
+      TAILSCALE_SERVE_PORT: ${TAILSCALE_SERVE_PORT:-443}
+      TAILSCALE_SERVE_HTTPS: ${TAILSCALE_SERVE_HTTPS:-true}
+      TAILSCALE_USERSPACE: ${TAILSCALE_USERSPACE:-false}
+    volumes:
+      - phase1_tailscale_state:/var/lib/tailscale
+    devices:
+      - /dev/net/tun:/dev/net/tun
+    cap_add:
+      - NET_ADMIN
+      - NET_RAW
+    sysctls:
+      net.ipv4.ip_forward: "1"
+      net.ipv6.conf.all.forwarding: "1"
+    healthcheck:
+      test: ["CMD-SHELL", "test -S /var/run/tailscale/tailscaled.sock"]
+      interval: 10s
+      timeout: 3s
+      retries: 10
+      start_period: 15s
+    depends_on:
+      02_admin_landing_webapp:
         condition: service_healthy
     restart: unless-stopped
 
@@ -286,3 +353,4 @@ volumes:
   phase1_mongo_data:
   phase1_admin_mongo_data:
   phase1_admin_backups:
+  phase1_tailscale_state:

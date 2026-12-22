@@ -14,11 +14,16 @@ from PIL import Image
 
 client = httpx.Client(base_url="http://00_nginx_proxy/api/", timeout=20,
                       headers={"Host":"studentportal.romdynamics.com"})
+# The admin console is not routable through the public gateway. Inside the
+# Compose network it is reached directly (in production via Tailscale only).
+admin_client = httpx.Client(base_url="http://02_admin_landing_webapp:8080/api/",
+                            timeout=20)
 
 
 def api(method, url, token="", status=200, **values):
     headers = {"Authorization":"Bearer "+token} if token else {}
-    response = client.request(method,url,headers=headers,json=values or None)
+    transport = admin_client if url.startswith("admin/") else client
+    response = transport.request(method,url,headers=headers,json=values or None)
     assert response.status_code == status, (url,response.status_code,response.text[:160])
     return response.json() if "json" in response.headers.get("content-type","") else response.content
 
@@ -107,7 +112,7 @@ assert api("GET","admin/auth/me",adm)["role"] == "ADMIN"
 for _ in range(2):
     api("POST","admin/auth/signin",status=401,
         username="admin@example.com",password="test-invalid")
-blocked = client.post("admin/auth/signin",json={
+blocked = admin_client.post("admin/auth/signin",json={
     "username":"admin@example.com","password":"test-invalid",
 })
 assert blocked.status_code == 429 and int(blocked.headers["Retry-After"]) > 0
@@ -170,6 +175,10 @@ blocked = client.post("auth/signin",json={
 assert blocked.status_code == 429
 assert 90 < int(blocked.headers["Retry-After"]) <= 120
 
+# The public gateway must not expose the admin console or admin APIs.
+assert client.get("admin/summary").status_code == 404
+assert client.get("admin/auth/me").status_code == 404
+
 # Phase 7: both databases can be backed up and restored from the admin console API.
 assert isinstance(api("GET","admin/backups",adm)["items"], list)
 for database in ("student", "admin"):
@@ -189,17 +198,17 @@ assert db["login_history"].count_documents({}) >= 5
 everything = api("POST","admin/backups",adm,database="all")
 assert everything["database"] == "all" and len(everything["items"]) == 2
 assert {item["database"] for item in everything["items"]} == {"student","admin"}
-combined = client.get("admin/backups/export",params={"database":"all"},
+combined = admin_client.get("admin/backups/export",params={"database":"all"},
                       headers={"Authorization":"Bearer "+adm})
 assert combined.status_code == 200
 all_export = json_util.loads(combined.content)
 assert all_export and b'"student"' in combined.content and b'"admin"' in combined.content
-single = client.get(f"admin/backups/{made['name']}/json",
+single = admin_client.get(f"admin/backups/{made['name']}/json",
                     headers={"Authorization":"Bearer "+adm})
 assert single.status_code == 200
 assert json_util.loads(single.content)
 assert ".json" in single.headers.get("content-disposition","")
-response = client.get("admin/backups/export",params={"database":"student"},
+response = admin_client.get("admin/backups/export",params={"database":"student"},
                       headers={"Authorization":"Bearer "+adm})
 assert response.status_code == 200 and ".json" in response.headers.get(
     "content-disposition","")
@@ -221,7 +230,7 @@ assert api("GET","admin/courses/robotics-developer/outline",adm)[
 
 # New courses are created from the notepad-style Markdown template and saved
 # in the temporary course-source folder before they are synced into MongoDB.
-template_response = client.get(
+template_response = admin_client.get(
     "admin/courses/template",
     params={"course_type": "course"},
     headers={"Authorization": "Bearer " + adm},
@@ -308,3 +317,24 @@ assert db["profile_changes"].find_one({
     "user_id": closed_row["id"], "field": "account_status",
 }) is not None
 print("PASS: UTC API data, escalating student/admin lockouts, profile privacy/close, My Learning, payment approval/credit/notifications, and core integration flows")
+
+
+# Email settings live in the private admin database and are password write-only.
+assert admin_client.get("admin/email/settings").status_code == 401
+settings = api("GET","admin/email/settings",adm)
+assert settings["configured"] is False and settings["password_set"] is False
+saved = api("PUT","admin/email/settings",adm,host="127.0.0.1",port=1,
+            security="none",username="academy@romdynamics.com",
+            password="test-smtp-secret",from_email="academy@romdynamics.com",
+            from_name="ROM Dynamics Academy",reply_to="",
+            timeout_seconds=3)
+assert saved["configured"] is True and saved["password_set"] is True
+assert "password" not in saved and "test-smtp-secret" not in str(saved)
+saved_again = api("PUT","admin/email/settings",adm,host="127.0.0.1",port=1,
+                  security="none",username="academy@romdynamics.com",
+                  from_email="academy@romdynamics.com",
+                  from_name="ROM Dynamics Academy",reply_to="",
+                  timeout_seconds=3)
+assert saved_again["password_set"] is True
+assert "test-smtp-secret" not in str(api("GET","admin/email/settings",adm))
+api("POST","admin/email/test",adm,status=502,to="admin@example.com")

@@ -242,6 +242,57 @@ class AdminApiService {
   Future<TelegramStatus> telegramStatus() async =>
       TelegramStatus.fromJson(await _get('/api/admin/telegram/status'));
 
+  Future<EmailSettings> emailSettings() async =>
+      EmailSettings.fromJson(await _get('/api/admin/email/settings'));
+
+  Future<EmailSettings> saveEmailSettings({
+    required String host,
+    required int port,
+    required String security,
+    required String username,
+    required String password,
+    required String fromEmail,
+    required String fromName,
+    required String replyTo,
+    required int timeoutSeconds,
+  }) async {
+    final data = await _write(
+      'PUT',
+      '/api/admin/email/settings',
+      <String, dynamic>{
+        'host': host,
+        'port': port,
+        'security': security,
+        'username': username,
+        if (password.isNotEmpty) 'password': password,
+        'from_email': fromEmail,
+        'from_name': fromName,
+        'reply_to': replyTo,
+        'timeout_seconds': timeoutSeconds,
+      },
+    );
+    return EmailSettings.fromJson(data);
+  }
+
+  Future<Map<String, dynamic>> sendEmail({
+    required String to,
+    required String subject,
+    required String message,
+  }) async {
+    final data = await _write(
+      'POST',
+      '/api/admin/email/send',
+      <String, String>{
+        'to': to,
+        'subject': subject,
+        'message': message,
+      },
+    );
+    return data is Map
+        ? Map<String, dynamic>.from(data)
+        : <String, dynamic>{'ok': true};
+  }
+
   Future<List<AdminCourse>> courses() async =>
       adminCoursesFromJson(await _get('/api/admin/courses'));
 
